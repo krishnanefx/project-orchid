@@ -21,6 +21,56 @@ import type {
   Society,
 } from "@/lib/types";
 
+// ── Who is calling ───────────────────────────────────────────────────────────
+// Server actions can be called with any arguments, so never trust a user id or role sent from
+// the browser. These read the signed-in user from the session cookie instead. The database
+// enforces the same rules (supabase/migrations/0009_role_safe_policies.sql); the checks here
+// give clear errors and stop the obvious cases early.
+
+type ServerClient = Awaited<ReturnType<typeof createClient>>;
+
+type Caller = { id: string; role: Role | null; societyId: string | null };
+
+const STAFF_ROLES: Role[] = ["super_admin", "ukssc_staff"];
+const CLAIM_REVIEWER_ROLES: Role[] = ["super_admin", "ukssc_staff", "finance_reviewer"];
+const EVENT_MANAGER_ROLES: Role[] = ["super_admin", "ukssc_staff", "society_admin"];
+
+async function requireUserId(supabase: ServerClient): Promise<string> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error("You need to be signed in.");
+  return user.id;
+}
+
+async function getCaller(supabase: ServerClient): Promise<Caller> {
+  const id = await requireUserId(supabase);
+  const { data } = await supabase.from("profiles").select("role, society_id").eq("id", id).maybeSingle();
+  const row = data as Record<string, unknown> | null;
+  return {
+    id,
+    role: (row?.role as Role | undefined) ?? null,
+    societyId: (row?.society_id as string | null | undefined) ?? null,
+  };
+}
+
+function hasRole(caller: Caller, roles: Role[]): boolean {
+  return caller.role !== null && roles.includes(caller.role);
+}
+
+function requireRole(caller: Caller, roles: Role[], message: string): void {
+  if (!hasRole(caller, roles)) throw new Error(message);
+}
+
+/** Staff can manage any society; a society admin only the one on their profile. */
+function canManageSociety(caller: Caller, societyId: string | null | undefined): boolean {
+  if (hasRole(caller, STAFF_ROLES)) return true;
+  return caller.role === "society_admin" && !!caller.societyId && caller.societyId === societyId;
+}
+
+/** Throws when an update matched no rows: the row doesn't exist, or RLS hid it from this user. */
+function requireChanged(data: unknown[] | null, message: string): void {
+  if (!data || data.length === 0) throw new Error(message);
+}
+
 // ── Claims ───────────────────────────────────────────────────────────────────
 
 export async function submitClaimAction(
@@ -33,9 +83,10 @@ export async function submitClaimAction(
     receiptPath?: string;
     budgetCategory?: BudgetCategory;
   },
-  userId: string
+  _userId: string // ignored: the claimant is always the signed-in user
 ): Promise<ReimbursementClaim> {
   const supabase = await createClient();
+  const userId = await requireUserId(supabase);
   const today = new Date().toISOString().split("T")[0];
 
   const { data, error } = await supabase
@@ -57,9 +108,11 @@ export async function submitClaimAction(
 
   if (error) throw new Error(error.message);
 
+  const row = data as Record<string, unknown>;
   return {
-    id: (data as Record<string, unknown>).id as string,
-    claimant: claim.claimant,
+    id: row.id as string,
+    // The database fills this in from the claimant's profile (0009), not from the browser.
+    claimant: (row.claimant as string | undefined) || claim.claimant,
     claimantId: userId,
     societyId: claim.societyId,
     amount: claim.amount,
@@ -72,13 +125,21 @@ export async function submitClaimAction(
   };
 }
 
+const CLAIM_REVIEW_DENIED = "Only finance reviewers and UKSSC staff can change a claim's status.";
+
 export async function updateClaimStatusAction(id: string, status: ClaimStatus): Promise<void> {
   const supabase = await createClient();
-  const { error } = await supabase
+  const caller = await getCaller(supabase);
+  requireRole(caller, CLAIM_REVIEWER_ROLES, CLAIM_REVIEW_DENIED);
+
+  // The database also refuses a reviewer's own claim.
+  const { data, error } = await supabase
     .from("reimbursement_claims")
     .update({ status })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
   if (error) throw new Error(error.message);
+  requireChanged(data, "Claim not found.");
 }
 
 export async function reviewClaimAction(
@@ -87,37 +148,38 @@ export async function reviewClaimAction(
   reviewerNotes?: string
 ): Promise<void> {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const caller = await getCaller(supabase);
+  requireRole(caller, CLAIM_REVIEWER_ROLES, CLAIM_REVIEW_DENIED);
 
   const patch: Record<string, unknown> = { status };
   if (reviewerNotes !== undefined) patch.reviewer_notes = reviewerNotes;
   if (status === "paid") patch.paid_at = new Date().toISOString();
   if (status === "approved" || status === "rejected") {
-    patch.reviewed_by = user?.id ?? null;
+    patch.reviewed_by = caller.id;
     patch.reviewed_at = new Date().toISOString();
   }
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("reimbursement_claims")
     .update(patch)
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
   if (error) throw new Error(error.message);
+  requireChanged(data, "Claim not found.");
 
-  if (user) {
-    await supabase.from("audit_logs").insert({
-      actor_id: user.id,
-      action: `claim_${status}`,
-      entity_type: "reimbursement_claim",
-      entity_id: id,
-      metadata: { status, reviewer_notes: reviewerNotes ?? null },
-    });
-  }
+  await supabase.from("audit_logs").insert({
+    actor_id: caller.id,
+    action: `claim_${status}`,
+    entity_type: "reimbursement_claim",
+    entity_id: id,
+    metadata: { status, reviewer_notes: reviewerNotes ?? null },
+  });
 }
 
 // ── Profile ───────────────────────────────────────────────────────────────────
 
 export async function updateProfileAction(
-  userId: string,
+  _userId: string, // ignored: you can only edit your own profile
   patch: {
     fullName?: string;
     course?: string;
@@ -127,6 +189,7 @@ export async function updateProfileAction(
   }
 ): Promise<void> {
   const supabase = await createClient();
+  const userId = await requireUserId(supabase);
   const dbPatch: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (patch.fullName !== undefined) dbPatch.full_name = patch.fullName;
   if (patch.course !== undefined) dbPatch.course = patch.course;
@@ -151,6 +214,8 @@ export async function createSocietyAction(input: {
   links: string[];
 }): Promise<Society> {
   const supabase = await createClient();
+  const caller = await getCaller(supabase);
+  requireRole(caller, STAFF_ROLES, "Only UKSSC staff can create societies.");
 
   const { data, error } = await supabase
     .from("societies")
@@ -206,10 +271,15 @@ export async function updateSocietyAction(id: string, patch: Partial<Society>): 
   if (patch.logoUrl !== undefined) dbPatch.logo_url = patch.logoUrl;
   if (patch.bannerUrl !== undefined) dbPatch.banner_url = patch.bannerUrl;
   if (patch.galleryUrls !== undefined) dbPatch.gallery_urls = patch.galleryUrls;
-  if (Object.keys(dbPatch).length) {
-    const { error } = await supabase.from("societies").update(dbPatch).eq("id", id);
-    if (error) throw new Error(error.message);
+  if (!Object.keys(dbPatch).length) return;
+
+  const caller = await getCaller(supabase);
+  if (!canManageSociety(caller, id)) {
+    throw new Error("Only UKSSC staff or this society's admin can edit it.");
   }
+  const { data, error } = await supabase.from("societies").update(dbPatch).eq("id", id).select("id");
+  if (error) throw new Error(error.message);
+  requireChanged(data, "Society not found.");
 }
 
 // ── Events ────────────────────────────────────────────────────────────────────
@@ -223,6 +293,17 @@ export async function createEventAction(input: {
   societyIds: string[];
 }): Promise<OrchidEvent> {
   const supabase = await createClient();
+  const caller = await getCaller(supabase);
+  if (!hasRole(caller, STAFF_ROLES)) {
+    const ownSocietyOnly =
+      caller.role === "society_admin" &&
+      !!caller.societyId &&
+      input.societyIds.length === 1 &&
+      input.societyIds[0] === caller.societyId;
+    if (!ownSocietyOnly) {
+      throw new Error("Only UKSSC staff, or a society admin for their own society, can create events.");
+    }
+  }
 
   const { data, error } = await supabase
     .from("events")
@@ -271,8 +352,7 @@ export async function updateEventAction(
   if (patch.location !== undefined) dbPatch.location = patch.location;
   if (patch.capacity !== undefined) dbPatch.capacity = patch.capacity;
   if (!Object.keys(dbPatch).length) return;
-  const { error } = await supabase.from("events").update(dbPatch).eq("id", id);
-  if (error) throw new Error(error.message);
+  await updateManagedEvent(supabase, id, dbPatch);
 }
 
 export async function updateEventStatusAction(
@@ -280,17 +360,32 @@ export async function updateEventStatusAction(
   status: OrchidEvent["status"]
 ): Promise<void> {
   const supabase = await createClient();
-  const { error } = await supabase.from("events").update({ status }).eq("id", id);
+  await updateManagedEvent(supabase, id, { status });
+}
+
+/** Staff edit any event; a society admin only events their society runs (scoped by RLS). */
+async function updateManagedEvent(
+  supabase: ServerClient,
+  id: string,
+  dbPatch: Record<string, unknown>
+): Promise<void> {
+  const caller = await getCaller(supabase);
+  requireRole(caller, EVENT_MANAGER_ROLES, "Only UKSSC staff or a society admin can edit events.");
+  const { data, error } = await supabase.from("events").update(dbPatch).eq("id", id).select("id");
   if (error) throw new Error(error.message);
+  requireChanged(data, "Event not found, or your society doesn't run it.");
 }
 
 // ── Event RSVPs ───────────────────────────────────────────────────────────────
 
+// events.rsvps and the open/waitlist status are kept by a database trigger on event_rsvps
+// (0009), because members can't write to events. This action only adds or removes the RSVP row.
 export async function rsvpEventAction(
   eventId: string,
-  userId: string
+  _userId: string // ignored: you can only RSVP for yourself
 ): Promise<"added" | "removed" | "waitlisted" | "at_capacity"> {
   const supabase = await createClient();
+  const userId = await requireUserId(supabase);
 
   const { data: existing } = await supabase
     .from("event_rsvps")
@@ -311,9 +406,6 @@ export async function rsvpEventAction(
 
   if (existing) {
     await supabase.from("event_rsvps").delete().eq("event_id", eventId).eq("profile_id", userId);
-    const newRsvps = Math.max(0, currentRsvps - 1);
-    const newStatus = newRsvps < capacity ? "open" : "waitlist";
-    await supabase.from("events").update({ rsvps: newRsvps, status: newStatus }).eq("id", eventId);
     return "removed";
   }
 
@@ -326,14 +418,7 @@ export async function rsvpEventAction(
     status: atCapacity ? "waitlisted" : "confirmed",
   });
 
-  if (!atCapacity) {
-    const newRsvps = currentRsvps + 1;
-    const newStatus = newRsvps >= capacity ? "waitlist" : "open";
-    await supabase.from("events").update({ rsvps: newRsvps, status: newStatus }).eq("id", eventId);
-    return "added";
-  }
-
-  return "waitlisted";
+  return atCapacity ? "waitlisted" : "added";
 }
 
 export async function getEventRsvpsAction(eventId: string): Promise<EventRsvp[]> {
@@ -370,6 +455,8 @@ export async function createResourceAction(input: {
   filePath?: string;
 }): Promise<Resource> {
   const supabase = await createClient();
+  const caller = await getCaller(supabase);
+  requireRole(caller, STAFF_ROLES, "Only UKSSC staff can publish resources.");
   const today = new Date().toISOString().split("T")[0];
 
   const { data, error } = await supabase
@@ -408,6 +495,11 @@ export async function createForumBoardAction(input: {
   pinned?: string;
 }): Promise<ForumBoard> {
   const supabase = await createClient();
+  const caller = await getCaller(supabase);
+  const allowed = hasRole(caller, STAFF_ROLES) || (!!input.societyId && canManageSociety(caller, input.societyId));
+  if (!allowed) {
+    throw new Error("Only UKSSC staff, or a society admin for their own society, can create forum boards.");
+  }
 
   const { data, error } = await supabase
     .from("forum_boards")
@@ -510,18 +602,17 @@ export async function createForumThreadAction(input: {
 
 // ── Society Membership ────────────────────────────────────────────────────────
 
-export async function joinSocietyAction(societyId: string, userId: string): Promise<void> {
+// Members can't write profiles.society_id or societies.members directly any more, so joining goes
+// through the join_society() database function (0009). It writes the membership, the profile's
+// society and the member count in one step.
+export async function joinSocietyAction(
+  societyId: string,
+  _userId: string // ignored: you can only join as yourself
+): Promise<void> {
   const supabase = await createClient();
-  const { error: memErr } = await supabase.from("memberships").upsert(
-    { profile_id: userId, society_id: societyId, membership_role: "member", status: "active" },
-    { onConflict: "profile_id" }
-  );
-  if (memErr) throw new Error(memErr.message);
-  const { error: profErr } = await supabase.from("profiles").update({ society_id: societyId }).eq("id", userId);
-  if (profErr) throw new Error(profErr.message);
-  const { data: soc } = await supabase.from("societies").select("members").eq("id", societyId).single();
-  const members = ((soc as Record<string, unknown>)?.members as number ?? 0) + 1;
-  await supabase.from("societies").update({ members }).eq("id", societyId);
+  await requireUserId(supabase);
+  const { error } = await supabase.rpc("join_society", { p_society_id: societyId });
+  if (error) throw new Error(error.message);
 }
 
 // ── Member Management (admin) ─────────────────────────────────────────────────
@@ -560,7 +651,8 @@ export async function updateMembershipAction(
   patch: { status?: MembershipStatus; membershipRole?: Membership["membershipRole"]; notes?: string }
 ): Promise<void> {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const caller = await getCaller(supabase);
+  requireRole(caller, STAFF_ROLES, "Only UKSSC staff can change memberships.");
 
   const dbPatch: Record<string, unknown> = {};
   if (patch.status !== undefined) {
@@ -575,33 +667,39 @@ export async function updateMembershipAction(
   const { error } = await supabase.from("memberships").update(dbPatch).eq("id", membershipId);
   if (error) throw new Error(error.message);
 
-  if (user) {
-    await supabase.from("audit_logs").insert({
-      actor_id: user.id,
-      action: "membership_updated",
-      entity_type: "membership",
-      entity_id: membershipId,
-      metadata: patch as Record<string, unknown>,
-    });
-  }
+  await supabase.from("audit_logs").insert({
+    actor_id: caller.id,
+    action: "membership_updated",
+    entity_type: "membership",
+    entity_id: membershipId,
+    metadata: patch as Record<string, unknown>,
+  });
 }
 
 export async function updateProfileRoleAction(profileId: string, role: Role): Promise<void> {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const caller = await setProfileRole(supabase, profileId, role);
 
-  const { error } = await supabase.from("profiles").update({ role }).eq("id", profileId);
-  if (error) throw new Error(error.message);
+  await supabase.from("audit_logs").insert({
+    actor_id: caller.id,
+    action: "role_changed",
+    entity_type: "profile",
+    entity_id: profileId,
+    metadata: { new_role: role },
+  });
+}
 
-  if (user) {
-    await supabase.from("audit_logs").insert({
-      actor_id: user.id,
-      action: "role_changed",
-      entity_type: "profile",
-      entity_id: profileId,
-      metadata: { new_role: role },
-    });
+/** Staff only. Only a super admin can grant or remove super_admin (also enforced in the database). */
+async function setProfileRole(supabase: ServerClient, profileId: string, role: Role): Promise<Caller> {
+  const caller = await getCaller(supabase);
+  requireRole(caller, STAFF_ROLES, "Only UKSSC staff can change a member's role.");
+  if (role === "super_admin" && caller.role !== "super_admin") {
+    throw new Error("Only a super admin can make someone a super admin.");
   }
+  const { data, error } = await supabase.from("profiles").update({ role }).eq("id", profileId).select("id");
+  if (error) throw new Error(error.message);
+  requireChanged(data, "Member not found.");
+  return caller;
 }
 
 // ── Audit Logs ────────────────────────────────────────────────────────────────
@@ -751,20 +849,20 @@ export async function getAllProfilesAction(): Promise<MemberRow[]> {
 
 export async function updateMemberRoleAction(profileId: string, role: Role): Promise<void> {
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("profiles")
-    .update({ role })
-    .eq("id", profileId);
-  if (error) throw new Error(error.message);
+  await setProfileRole(supabase, profileId, role);
 }
 
 export async function verifyMemberAction(profileId: string, verified: boolean): Promise<void> {
   const supabase = await createClient();
-  const { error } = await supabase
+  const caller = await getCaller(supabase);
+  requireRole(caller, STAFF_ROLES, "Only UKSSC staff can verify members.");
+  const { data, error } = await supabase
     .from("profiles")
     .update({ verified })
-    .eq("id", profileId);
+    .eq("id", profileId)
+    .select("id");
   if (error) throw new Error(error.message);
+  requireChanged(data, "Member not found.");
 }
 
 export async function getProfilesAction(limit = 500): Promise<Profile[]> {
@@ -796,26 +894,15 @@ export async function getProfilesAction(limit = 500): Promise<Profile[]> {
 
 // ── Event check-in ────────────────────────────────────────────────────────────
 
+// check_in_rsvp() (0009) checks the caller manages this event, marks the RSVP only if it isn't
+// checked in yet, and adds 1 to events.checked_in only when it did. Checking someone in twice
+// changes nothing.
 export async function checkInAction(rsvpId: string, eventId: string): Promise<void> {
   const supabase = await createClient();
-  const now = new Date().toISOString();
-  const { error: rsvpErr } = await supabase
-    .from("event_rsvps")
-    .update({ checked_in_at: now, status: "checked_in" })
-    .eq("id", rsvpId);
-  if (rsvpErr) throw new Error(rsvpErr.message);
-  // Atomic increment via Postgres RPC to avoid race conditions when multiple
-  // staff check in attendees simultaneously. Falls back to read-modify-write
-  // if the RPC isn't available.
-  const { error: rpcErr } = await (supabase as unknown as { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ error: unknown }> })
-    .rpc("increment_event_checked_in", { event_id: eventId });
-  if (rpcErr) {
-    // Fallback: read-modify-write (non-atomic, fine for low concurrency)
-    const { data: ev } = await supabase.from("events").select("checked_in").eq("id", eventId).single();
-    const current = ((ev as Record<string, unknown>)?.checked_in as number) ?? 0;
-    const { error: upErr } = await supabase.from("events").update({ checked_in: current + 1 }).eq("id", eventId);
-    if (upErr) throw new Error(upErr.message);
-  }
+  const caller = await getCaller(supabase);
+  requireRole(caller, EVENT_MANAGER_ROLES, "Only UKSSC staff or a society admin can check people in.");
+  const { error } = await supabase.rpc("check_in_rsvp", { p_event_id: eventId, p_rsvp_id: rsvpId });
+  if (error) throw new Error(error.message);
 }
 
 // ── Receipt upload ────────────────────────────────────────────────────────────
