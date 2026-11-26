@@ -15,49 +15,51 @@ export async function POST(request: NextRequest) {
     .eq("id", user.id)
     .single();
 
+  // First filter only. Which events a society admin may check people in to is decided by
+  // check_in_rsvp() in the database (0009): only events their own society runs.
   const role = (profile as Record<string, unknown> | null)?.role as string | undefined;
   const canCheckIn = role && ["super_admin", "ukssc_staff", "society_admin"].includes(role);
   if (!canCheckIn) {
     return NextResponse.json({ error: "Insufficient permissions to check in attendees" }, { status: 403 });
   }
 
-  const body = await request.json() as { eventId: string; profileId: string };
-  const { eventId, profileId } = body;
+  let eventId: string | undefined;
+  let profileId: string | undefined;
+  try {
+    ({ eventId, profileId } = await request.json() as { eventId?: string; profileId?: string });
+  } catch {
+    return NextResponse.json({ error: "Request body must be JSON" }, { status: 400 });
+  }
 
   if (!eventId || !profileId) {
     return NextResponse.json({ error: "eventId and profileId are required" }, { status: 400 });
   }
 
-  const now = new Date().toISOString();
+  // Marks the RSVP only if it isn't checked in yet, and bumps events.checked_in only then.
+  const { data: checkedInAt, error } = await supabase.rpc("check_in_rsvp", {
+    p_event_id: eventId,
+    p_profile_id: profileId,
+  });
 
-  const { error: rsvpErr } = await supabase
-    .from("event_rsvps")
-    .update({ checked_in_at: now, status: "checked_in" })
-    .eq("event_id", eventId)
-    .eq("profile_id", profileId);
-
-  if (rsvpErr) {
-    return NextResponse.json({ error: rsvpErr.message }, { status: 500 });
+  if (error) {
+    const status = error.code === "42501" ? 403 : error.code === "22P02" ? 400 : 500;
+    return NextResponse.json({ error: error.message }, { status });
   }
 
-  // Increment the event's checked_in counter
-  const { data: ev } = await supabase
-    .from("events")
-    .select("checked_in")
-    .eq("id", eventId)
-    .single();
+  if (!checkedInAt) {
+    return NextResponse.json(
+      { error: "Already checked in, or this person hasn't RSVPed to this event." },
+      { status: 409 }
+    );
+  }
 
-  const current = ((ev as Record<string, unknown> | null)?.checked_in as number) ?? 0;
-  await supabase.from("events").update({ checked_in: current + 1 }).eq("id", eventId);
-
-  // Write audit log
   await supabase.from("audit_logs").insert({
     actor_id: user.id,
     action: "check_in",
     entity_type: "event_rsvp",
     entity_id: eventId,
-    metadata: { profile_id: profileId, checked_in_at: now },
+    metadata: { profile_id: profileId, checked_in_at: checkedInAt },
   });
 
-  return NextResponse.json({ success: true, checkedInAt: now });
+  return NextResponse.json({ success: true, checkedInAt });
 }
