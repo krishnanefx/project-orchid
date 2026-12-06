@@ -104,6 +104,12 @@ export default function PrivacyPage() {
             </p>
           </Section>
 
+          <Section title="Cookies">
+            <p>
+              Orchid itself sets only the cookies that keep you logged in. It has no analytics or advertising cookies, so there’s nothing to accept. The check that you’re a person, on the account forms, is run by Cloudflare under its own privacy terms.
+            </p>
+          </Section>
+
           <Section title="How long it’s kept">
             <ul className="list-disc space-y-2 pl-6">
               <li>Your account is kept until you delete it. Accounts nobody has used for 2 years are deleted.</li>
