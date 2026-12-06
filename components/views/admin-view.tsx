@@ -36,7 +36,7 @@ function AuditLogSection() {
   return (
     <div style={{ display: "grid", gap: 6 }}>
       {logs.map((log) => (
-        <div key={log.id} style={{ display: "flex", gap: 12, fontSize: 13, alignItems: "flex-start", padding: "8px 0", borderBottom: "1px solid var(--outline-variant, rgba(208,194,213,0.2))" }}>
+        <div key={log.id} style={{ display: "flex", gap: 12, fontSize: 13, alignItems: "flex-start", padding: "8px 0", borderBottom: "1px solid var(--outline-variant)" }}>
           <div style={{ flexShrink: 0, marginTop: 2 }}>
             <span style={{ display: "block", width: 7, height: 7, borderRadius: "50%", background: "var(--primary)", marginTop: 3 }} />
           </div>
@@ -86,7 +86,7 @@ function DataQualitySection() {
   return (
     <div style={{ display: "grid", gap: 8 }}>
       {flags.map((f) => (
-        <div key={f.label} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", borderRadius: 8, background: f.count > 0 && f.severity === "warn" ? "#fffbeb" : "var(--surface-container, #f8f4fa)" }}>
+        <div key={f.label} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", borderRadius: 8, background: f.count > 0 && f.severity === "warn" ? "#fffbeb" : "var(--surface-container)" }}>
           {f.count > 0 && f.severity === "warn"
             ? <Warning size={15} weight="fill" style={{ color: "#d97706", flexShrink: 0 }} />
             : <CheckCircle size={15} weight="fill" style={{ color: "#16a34a", flexShrink: 0 }} />}
@@ -178,7 +178,7 @@ export function AdminView() {
               ["Resources",       String(localResources.length)],
               ["Pending Claims",  String(localClaims.filter((c) => c.status === "submitted").length)],
             ].map(([label, value]) => (
-              <div key={label} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "6px 0", borderBottom: "1px solid var(--outline-variant, rgba(208,194,213,0.3))" }}>
+              <div key={label} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "6px 0", borderBottom: "1px solid var(--outline-variant)" }}>
                 <span style={{ color: "var(--muted)" }}>{label}</span>
                 <strong style={{ color: "var(--on-surface)" }}>{value}</strong>
               </div>

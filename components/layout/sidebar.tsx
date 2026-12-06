@@ -1,170 +1,171 @@
 "use client";
 
-import {
-  Article,
-  CalendarBlank,
-  ChartLineUp,
-  ChatCircleText,
-  Eye,
-  GearSix,
-  House,
-  IdentificationCard,
-  SignOut,
-  UsersThree
-} from "@phosphor-icons/react";
-import { useApp, type View } from "@/lib/app-context";
+import { List, X } from "@phosphor-icons/react";
+import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
+import { CLAIM_REVIEWER_ROLES, useApp, type View } from "@/lib/app-context";
+import { sampleRoleLabels, type SampleRole } from "@/lib/sample-data";
 import type { Role } from "@/lib/types";
 
-const navItems: { id: View; label: string; icon: React.ComponentType<{ size?: number; weight?: "regular" | "fill" | "bold" }> }[] = [
-  { id: "dashboard", label: "Dashboard", icon: House },
-  { id: "societies", label: "Societies", icon: UsersThree },
-  { id: "events", label: "Events", icon: CalendarBlank },
-  { id: "forums", label: "Forums", icon: ChatCircleText },
-  { id: "resources", label: "Resources", icon: Article },
-  { id: "society-admin", label: "My Society", icon: IdentificationCard },
-  { id: "admin", label: "Admin", icon: ChartLineUp }
-];
+// The app's one navigation: a slim column from 1024px, and a top bar with a Menu button below
+// that, which opens the same column over the page. Each role gets only the links it uses.
 
-const ROLE_LABELS: Record<string, string> = {
+const ROLE_LABELS: Record<Role, string> = {
   student_member: "Student",
-  ukssc_staff: "UKSSC EXCO",
-  alumni: "Alumni",
-  super_admin: "Super Admin",
-  society_admin: "Society Admin",
-  finance_reviewer: "Finance",
-  sponsor: "Sponsor"
-};
-
-const NAV_FEATURE_MAP: Partial<Record<View, import("@/lib/permissions").FeatureKey>> = {
-  societies: "nav_societies",
-  events: "nav_events",
-  forums: "nav_forums",
-  resources: "nav_resources",
-  "society-admin": "nav_society_admin",
-  admin: "nav_admin"
+  society_admin: "Committee",
+  ukssc_staff: "UKSSC staff",
+  finance_reviewer: "UKSSC finance",
+  super_admin: "Super admin",
+  alumni: "Alum",
+  sponsor: "Sponsor",
 };
 
 const PREVIEW_ROLES: { role: Role; label: string }[] = [
   { role: "student_member", label: "Student" },
-  { role: "society_admin", label: "Society Admin" },
-  { role: "ukssc_staff", label: "UKSSC Staff" },
-  { role: "finance_reviewer", label: "Finance" },
-  { role: "alumni", label: "Alumni" },
+  { role: "society_admin", label: "Society committee" },
+  { role: "ukssc_staff", label: "UKSSC staff" },
+  { role: "finance_reviewer", label: "UKSSC finance" },
+  { role: "alumni", label: "Alum" },
   { role: "sponsor", label: "Sponsor" },
 ];
 
-export function Sidebar() {
-  const { view, setView, navigate, currentUser, viewAs, setViewAs, can } = useApp();
+type NavItem = { id: View; label: string };
 
-  const visibleNavItems = navItems.filter((item) => {
-    const feature = NAV_FEATURE_MAP[item.id];
-    if (!feature) return true;
-    if (item.id === "society-admin" && !currentUser.societyId) return false;
-    return can(feature);
-  });
+function useNavItems(): { main: NavItem[]; tools: NavItem[] } {
+  const { can, canUseClaims, currentUser, viewAs } = useApp();
+  const role = viewAs ?? currentUser.role;
 
-  const initials = currentUser.name
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
+  const main: NavItem[] = [{ id: "dashboard", label: "Home" }];
+  if (can("nav_events")) main.push({ id: "events", label: "Events" });
+  if (can("nav_forums")) main.push({ id: "forums", label: "Forums" });
+  if (can("nav_societies")) main.push({ id: "societies", label: "Societies" });
+  if (can("nav_resources")) main.push({ id: "resources", label: "Resources" });
 
-  return (
-    <aside className="stitch-sidebar">
-      <div className="stitch-brand">
-        <strong>Project Orchid</strong>
-        <span>UKSSC Community</span>
-      </div>
-      <nav className="stitch-nav" aria-label="Primary">
-        {visibleNavItems.map((item) => {
-          const Icon = item.icon;
-          const active = view === item.id;
-          return (
-            <button key={item.id} className={`stitch-nav-item ${active ? "active" : ""}`} onClick={() => navigate(item.id)} type="button">
-              <Icon size={17} weight={active ? "fill" : "regular"} />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+  const tools: NavItem[] = [];
+  if (role === "society_admin" && currentUser.societyId && can("nav_society_admin")) tools.push({ id: "society-admin", label: "Manage society" });
+  if (canUseClaims && (CLAIM_REVIEWER_ROLES.includes(role) || currentUser.societyId)) tools.push({ id: "claims", label: "Claims" });
+  if (can("nav_admin")) tools.push({ id: "admin", label: "Admin" });
 
-      <div style={{ marginTop: "auto", paddingTop: 16, borderTop: "1px solid rgba(208,194,213,0.3)" }}>
-        <button
-          type="button"
-          onClick={() => navigate("settings")}
-          style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 4px", width: "100%", background: "none", border: "none", cursor: "pointer", borderRadius: 8, textAlign: "left" }}
-          aria-label="Open profile settings"
-        >
-          <div
-            style={{
-              width: 32,
-              height: 32,
-              borderRadius: "50%",
-              background: "var(--primary-soft)",
-              border: "1.5px solid var(--primary)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: 11,
-              fontWeight: 700,
-              color: "var(--primary)",
-              flexShrink: 0
-            }}
-          >
-            {initials || "?"}
-          </div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: "var(--on-surface)", lineHeight: 1.3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {currentUser.email ? currentUser.name : "Set up profile"}
-            </div>
-            <div style={{ fontSize: 10, fontWeight: 600, color: "var(--muted)", letterSpacing: "0.02em" }}>
-              {currentUser.email ? (ROLE_LABELS[currentUser.role] ?? currentUser.role) : "Click to get started"}
-            </div>
-          </div>
-        </button>
-      </div>
-
-      <div className="stitch-sidebar-bottom">
-        {currentUser.role === "super_admin" && (
-          <div style={{ marginBottom: 8 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--muted)", marginBottom: 6 }}>
-              <Eye size={12} />
-              Preview as
-            </div>
-            <select
-              value={viewAs ?? ""}
-              onChange={(e) => setViewAs((e.target.value as Role) || null)}
-              style={{
-                width: "100%",
-                padding: "7px 10px",
-                borderRadius: 8,
-                border: viewAs ? "1.5px solid var(--primary)" : "1.5px solid rgba(208,194,213,0.4)",
-                background: viewAs ? "var(--primary-soft)" : "var(--surface-bright, #fff)",
-                fontSize: 12,
-                fontWeight: 600,
-                color: viewAs ? "var(--primary)" : "var(--muted)",
-                cursor: "pointer",
-                outline: "none",
-              }}
-            >
-              <option value="">Your view (Super Admin)</option>
-              {PREVIEW_ROLES.map(({ role, label }) => (
-                <option key={role} value={role}>{label}</option>
-              ))}
-            </select>
-          </div>
-        )}
-        {can("submit_claims") && currentUser.societyId && (
-          <button className="stitch-primary full" onClick={() => navigate("claims")} type="button">Submit Reimbursement</button>
-        )}
-        <button className="stitch-nav-item" type="button" onClick={() => navigate("settings")}><GearSix size={17} /> Settings</button>
-        <form action="/api/auth/signout" method="POST" style={{ width: "100%" }}>
-          <button className="stitch-nav-item" type="submit" style={{ width: "100%" }}><SignOut size={17} /> Logout</button>
-        </form>
-      </div>
-    </aside>
-  );
+  return { main, tools };
 }
 
-export { navItems };
+function initialsOf(name: string) {
+  return name.split(" ").filter(Boolean).map((n) => n[0]).join("").slice(0, 2).toUpperCase() || "?";
+}
+
+export function Sidebar() {
+  const { view, navigate, openSocietyAdmin, currentUser, viewAs, setViewAs, demo, setDemoRole } = useApp();
+  const { main, tools } = useNavItems();
+  const [open, setOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+
+  // The phone menu: Escape closes it, focus moves into it on open and back to Menu on close
+  useEffect(() => {
+    if (open) {
+      closeButton.current?.focus();
+      const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+      window.addEventListener("keydown", onKey);
+      wasOpen.current = true;
+      return () => window.removeEventListener("keydown", onKey);
+    }
+    if (wasOpen.current) menuButton.current?.focus();
+  }, [open]);
+
+  function go(id: View) {
+    setOpen(false);
+    if (id === "society-admin") openSocietyAdmin("profile");
+    else navigate(id);
+  }
+
+  const link = (item: NavItem) => {
+    const active = view === item.id || (item.id === "societies" && view === "society-detail");
+    return (
+      <li key={item.id}>
+        <button type="button" className="app-nav-link" aria-current={active ? "page" : undefined} onClick={() => go(item.id)}>
+          {item.label}
+        </button>
+      </li>
+    );
+  };
+
+  const role = viewAs ?? currentUser.role;
+
+  return (
+    <>
+      <header className="app-topbar">
+        <button type="button" className="app-brand" onClick={() => go("dashboard")} aria-label="Orchid home">
+          <Image src="/media/ukssc/ukssc-crest.png" alt="" width={30} height={28} />
+          <span>Orchid</span>
+        </button>
+        <button ref={menuButton} type="button" className="app-menu-button" aria-expanded={open} aria-controls="app-sidebar" onClick={() => setOpen(true)}>
+          <List size={20} aria-hidden /> Menu
+        </button>
+      </header>
+
+      {open && <div className="app-scrim" onClick={() => setOpen(false)} aria-hidden />}
+
+      <aside id="app-sidebar" className={`app-sidebar${open ? " is-open" : ""}`} aria-label="Orchid">
+        <div className="app-sidebar-head">
+          <button type="button" className="app-brand" onClick={() => go("dashboard")} aria-label="Orchid home">
+            <Image src="/media/ukssc/ukssc-crest.png" alt="" width={30} height={28} />
+            <span>Orchid</span>
+          </button>
+          <button ref={closeButton} type="button" className="app-close-button" onClick={() => setOpen(false)}>
+            <X size={18} aria-hidden /> Close
+          </button>
+        </div>
+
+        <nav aria-label="Primary">
+          <ul className="app-nav">{main.map(link)}</ul>
+          {tools.length > 0 && <ul className="app-nav app-nav--tools">{tools.map(link)}</ul>}
+        </nav>
+
+        <div className="app-sidebar-foot">
+          {demo && (
+            <div className="app-sample">
+              <p className="app-sample-title">Sample data</p>
+              <p>No database is connected, so the people, events and claims here are made up and nothing is saved.</p>
+              <label htmlFor="sample-role">See Orchid as</label>
+              <select id="sample-role" value={currentUser.role} onChange={(e) => { setOpen(false); setDemoRole(e.target.value as SampleRole); }}>
+                {sampleRoleLabels.map(({ role: r, label }) => <option key={r} value={r}>{label}</option>)}
+              </select>
+            </div>
+          )}
+
+          {!demo && currentUser.role === "super_admin" && (
+            <div className="app-sample">
+              <label htmlFor="preview-role">Preview as</label>
+              <select id="preview-role" value={viewAs ?? ""} onChange={(e) => { setOpen(false); setViewAs((e.target.value as Role) || null); }}>
+                <option value="">Yourself (super admin)</option>
+                {PREVIEW_ROLES.map(({ role: r, label }) => <option key={r} value={r}>{label}</option>)}
+              </select>
+            </div>
+          )}
+
+          <div className="app-you">
+            <span className="app-avatar" aria-hidden>{initialsOf(currentUser.name)}</span>
+            <span className="app-you-text">
+              <span className="app-you-name">{currentUser.name}</span>
+              <span className="app-you-role">{ROLE_LABELS[role] ?? role}</span>
+            </span>
+          </div>
+
+          <ul className="app-nav">
+            {link({ id: "settings", label: "Settings" })}
+            <li>
+              {demo ? (
+                <a className="app-nav-link" href="/">Log out</a>
+              ) : (
+                <form action="/api/auth/signout" method="POST">
+                  <button className="app-nav-link" type="submit">Log out</button>
+                </form>
+              )}
+            </li>
+          </ul>
+        </div>
+      </aside>
+    </>
+  );
+}

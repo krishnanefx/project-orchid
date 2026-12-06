@@ -1,25 +1,29 @@
 import { OrchidApp } from "@/components/orchid-app";
 import { createClient } from "@/lib/supabase-server";
 import { getSocieties, getEvents, getForumBoards, getResources, getClaims, getProfile, getUserRsvpIds } from "@/lib/orchid-service";
-import type { ForumBoard, OrchidEvent, ReimbursementClaim, Resource, Society } from "@/lib/types";
+import { sampleClaims, sampleEvents, sampleForums, sampleProfiles, sampleResources, sampleRsvpIds, sampleSocieties } from "@/lib/sample-data";
 
 export const metadata = {
-  title: "Dashboard | Project Orchid"
-};
-
-const EMPTY = {
-  initialUser: null,
-  initialSocieties: [] as Society[],
-  initialClaims: [] as ReimbursementClaim[],
-  initialEvents: [] as OrchidEvent[],
-  initialForums: [] as ForumBoard[],
-  initialResources: [] as Resource[],
-  initialRsvpIds: [] as string[],
+  title: "Home | Orchid",
+  robots: { index: false, follow: false },
 };
 
 export default async function DashboardPage() {
+  // No database connected: show made-up sample data, labelled as such in the sidebar,
+  // so each role's home screen can be seen
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-    return <OrchidApp {...EMPTY} />;
+    return (
+      <OrchidApp
+        demo
+        initialUser={sampleProfiles.student_member}
+        initialSocieties={sampleSocieties}
+        initialClaims={sampleClaims}
+        initialEvents={sampleEvents}
+        initialForums={sampleForums}
+        initialResources={sampleResources}
+        initialRsvpIds={sampleRsvpIds}
+      />
+    );
   }
 
   const supabase = await createClient();

@@ -29,7 +29,7 @@ export function downloadIcs(filename: string, event: {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Project Orchid//UKSSC//EN",
+    "PRODID:-//Orchid//UKSSC//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "BEGIN:VEVENT",

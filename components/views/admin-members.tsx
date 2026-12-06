@@ -193,7 +193,7 @@ export function AdminMembers() {
             style={{
               width: "100%",
               padding: "9px 12px 9px 30px",
-              border: "1.5px solid var(--outline-variant, rgba(208,194,213,0.5))",
+              border: "1.5px solid var(--outline-variant)",
               borderRadius: 8,
               fontSize: 13,
               color: "var(--on-surface)",
@@ -208,7 +208,7 @@ export function AdminMembers() {
           onChange={(e) => setRoleFilter(e.target.value as Role | "")}
           style={{
             padding: "9px 12px",
-            border: "1.5px solid var(--outline-variant, rgba(208,194,213,0.5))",
+            border: "1.5px solid var(--outline-variant)",
             borderRadius: 8,
             fontSize: 13,
             color: "var(--on-surface)",
@@ -224,7 +224,7 @@ export function AdminMembers() {
           onChange={(e) => setUniFilter(e.target.value)}
           style={{
             padding: "9px 12px",
-            border: "1.5px solid var(--outline-variant, rgba(208,194,213,0.5))",
+            border: "1.5px solid var(--outline-variant)",
             borderRadius: 8,
             fontSize: 13,
             color: "var(--on-surface)",
@@ -284,7 +284,7 @@ export function AdminMembers() {
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead>
-                <tr style={{ borderBottom: "1.5px solid var(--outline-variant, rgba(208,194,213,0.3))", background: "var(--surface-container, #faf7fb)" }}>
+                <tr style={{ borderBottom: "1.5px solid var(--outline-variant)", background: "var(--surface-container)" }}>
                   {["Member", "Role", "University / Society", "Status", "Actions"].map((h) => (
                     <th key={h} style={{ padding: "11px 16px", textAlign: "left", fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--muted)", whiteSpace: "nowrap" }}>
                       {h}
@@ -302,7 +302,7 @@ export function AdminMembers() {
                     <tr
                       key={member.id}
                       style={{
-                        borderBottom: i < filtered.length - 1 ? "1px solid var(--outline-variant, rgba(208,194,213,0.2))" : "none",
+                        borderBottom: i < filtered.length - 1 ? "1px solid var(--outline-variant)" : "none",
                         opacity: isUpdating ? 0.6 : 1,
                         transition: "opacity 150ms ease",
                       }}

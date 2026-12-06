@@ -148,7 +148,7 @@ function SocietiesTab() {
             {localSocieties.map((s) => {
               const uni = universities.find((u) => u.id === (s.universitySlug || s.universityId));
               return (
-                <div key={s.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", borderRadius: 10, background: "var(--surface-container, #f8f4fa)" }}>
+                <div key={s.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", borderRadius: 10, background: "var(--surface-container)" }}>
                   <div style={{ width: 36, height: 36, borderRadius: 10, background: "var(--primary-soft)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, fontWeight: 800, color: "var(--primary)", flexShrink: 0 }}>
                     {s.logo || s.name.slice(0, 3).toUpperCase()}
                   </div>
@@ -271,7 +271,7 @@ function EventsTab() {
             {localEvents.map((e) => {
               const date = new Date(e.startsAt);
               return (
-                <div key={e.id} style={{ padding: "12px 16px", borderRadius: 10, background: "var(--surface-container, #f8f4fa)" }}>
+                <div key={e.id} style={{ padding: "12px 16px", borderRadius: 10, background: "var(--surface-container)" }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: "var(--on-surface)" }}>{e.title}</div>
                   <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 2 }}>
                     {date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} &middot; {e.location} &middot; {e.rsvps}/{e.capacity}
@@ -378,7 +378,7 @@ function ResourcesTab() {
         ) : (
           <div style={{ display: "grid", gap: 10 }}>
             {localResources.map((r) => (
-              <div key={r.id} style={{ padding: "12px 16px", borderRadius: 10, background: "var(--surface-container, #f8f4fa)" }}>
+              <div key={r.id} style={{ padding: "12px 16px", borderRadius: 10, background: "var(--surface-container)" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 2 }}>
                   <span style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", padding: "2px 8px", borderRadius: 999, background: "var(--primary-soft)", color: "var(--primary)" }}>{r.category}</span>
                 </div>
@@ -472,7 +472,7 @@ function ForumsTab() {
         ) : (
           <div style={{ display: "grid", gap: 10 }}>
             {localForums.map((f) => (
-              <div key={f.id} style={{ padding: "12px 16px", borderRadius: 10, background: "var(--surface-container, #f8f4fa)" }}>
+              <div key={f.id} style={{ padding: "12px 16px", borderRadius: 10, background: "var(--surface-container)" }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: "var(--on-surface)" }}>{f.name}</div>
                 <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 2 }}>
                   {f.visibility === "membership_restricted" ? "Society board" : "Open board"} &middot; {f.threads} threads
@@ -557,7 +557,7 @@ function MembersTab() {
     <div>
       <div style={{ marginBottom: 16, display: "flex", gap: 12, alignItems: "center" }}>
         <input
-          style={{ flex: 1, padding: "9px 12px", border: "1.5px solid var(--outline-variant, rgba(208,194,213,0.5))", borderRadius: 8, fontSize: 13 }}
+          style={{ flex: 1, padding: "9px 12px", border: "1.5px solid var(--outline-variant)", borderRadius: 8, fontSize: 13 }}
           placeholder="Search by name, email, or society…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -601,7 +601,7 @@ function MembersTab() {
                 </button>
 
                 {isExpanded && (
-                  <div style={{ padding: "0 18px 18px", display: "grid", gap: 12, borderTop: "1px solid var(--outline-variant, rgba(208,194,213,0.3))", paddingTop: 16 }}>
+                  <div style={{ padding: "0 18px 18px", display: "grid", gap: 12, borderTop: "1px solid var(--outline-variant)", paddingTop: 16 }}>
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                       <label style={{ fontSize: 12 }}>
                         <span style={{ display: "block", fontWeight: 700, color: "var(--muted)", marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.04em" }}>Membership status</span>
@@ -609,7 +609,7 @@ function MembersTab() {
                           value={m.status}
                           disabled={saving === m.id}
                           onChange={(e) => handleStatusChange(m, e.target.value as MembershipStatus)}
-                          style={{ width: "100%", padding: "8px 10px", border: "1.5px solid var(--outline-variant, rgba(208,194,213,0.5))", borderRadius: 8, fontSize: 13 }}
+                          style={{ width: "100%", padding: "8px 10px", border: "1.5px solid var(--outline-variant)", borderRadius: 8, fontSize: 13 }}
                         >
                           {(Object.keys(MEMBERSHIP_STATUS_LABELS) as MembershipStatus[]).map((s) => (
                             <option key={s} value={s}>{MEMBERSHIP_STATUS_LABELS[s]}</option>
@@ -622,7 +622,7 @@ function MembersTab() {
                           value={m.profileRole}
                           disabled={saving === m.id}
                           onChange={(e) => handleRoleChange(m, e.target.value as Role)}
-                          style={{ width: "100%", padding: "8px 10px", border: "1.5px solid var(--outline-variant, rgba(208,194,213,0.5))", borderRadius: 8, fontSize: 13 }}
+                          style={{ width: "100%", padding: "8px 10px", border: "1.5px solid var(--outline-variant)", borderRadius: 8, fontSize: 13 }}
                         >
                           {(Object.entries(ROLE_DISPLAY) as [Role, string][]).map(([r, label]) => (
                             <option key={r} value={r}>{label}</option>
@@ -637,7 +637,7 @@ function MembersTab() {
                         onChange={(e) => setEditNotes((p) => ({ ...p, [m.id]: e.target.value }))}
                         placeholder="Internal notes about this member…"
                         rows={2}
-                        style={{ width: "100%", padding: "8px 10px", border: "1.5px solid var(--outline-variant, rgba(208,194,213,0.5))", borderRadius: 8, fontSize: 13, resize: "vertical", boxSizing: "border-box" }}
+                        style={{ width: "100%", padding: "8px 10px", border: "1.5px solid var(--outline-variant)", borderRadius: 8, fontSize: 13, resize: "vertical", boxSizing: "border-box" }}
                       />
                     </label>
                     {editNotes[m.id] !== undefined && editNotes[m.id] !== m.notes && (
@@ -696,7 +696,7 @@ export function AdminDataView() {
       </div>
 
       {/* Tab bar */}
-      <div style={{ display: "flex", gap: 4, marginBottom: 24, borderBottom: "1.5px solid rgba(208,194,213,0.4)", paddingBottom: 0 }}>
+      <div style={{ display: "flex", gap: 4, marginBottom: 24, borderBottom: "1.5px solid var(--line)", paddingBottom: 0 }}>
         {TABS.map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;

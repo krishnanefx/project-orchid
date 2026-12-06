@@ -17,9 +17,11 @@ A centralised digital platform for UK-based Singaporean students, operated by th
 
 ## Features
 
-- **Verified profiles** — university email matching, course/year, dietary & accessibility preferences
+- **University-only sign-up** — accounts for emails ending `.ac.uk` (and `@theukssc.co.uk`), checked by the form and by a database trigger; every new account is a student. Cloudflare Turnstile guards sign-up, log-in and password reset
+- **Profiles** — course and year; dietary and accessibility needs kept only with explicit consent and visible only to the person, UKSSC staff and their own society's committee
+- **Delete your account** — from Settings; expense claims are kept for 6 years without a link to the account
 - **Society hubs** — per-society pages with committee info, gallery, bio, and links; admins can edit from the dashboard
-- **Event calendar** — RSVP, waitlist, QR tickets, and a live check-in panel for society admins
+- **Events** — RSVP, waiting list, and check-in by name for staff and the society running the event
 - **Forums** — threaded discussion boards with per-thread reply composer; board-level visibility controls
 - **Reimbursement portal** — claim submission with receipt upload to Supabase Storage, reviewer approval panel, budget categories, CSV export
 - **Member management** — membership status lifecycle (active → committee → alumni), platform role assignment, admin notes
@@ -47,7 +49,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000` for the landing page; sign in at `/login` to reach `/dashboard`. Point the app at a Supabase project via the env vars below. If the Supabase vars are unset, `middleware.ts` skips session handling and route protection, so only the public pages are useful.
+Open `http://localhost:3000` for the landing page; sign in at `/login` to reach `/dashboard`. Point the app at a Supabase project via the env vars below. If the Supabase vars are unset, the app runs in demo mode: `/dashboard` shows made-up sample data (`lib/sample-data.ts`) with a switcher to see each role's screens, and nothing is saved.
 
 ## Environment Variables
 
@@ -58,7 +60,8 @@ Copy `.env.example` to `.env.local` and fill in:
 | `NEXT_PUBLIC_SUPABASE_URL` | App, middleware, tests |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | App, middleware |
 | `SUPABASE_SERVICE_ROLE_KEY` | Only the RLS integration tests (`tests/rls.test.ts`); never expose it to the client |
-| `NEXT_PUBLIC_SITE_URL` | Redirect base for `sendPasswordResetAction` (not in `.env.example`; add it, e.g. `http://localhost:3000`) |
+| `NEXT_PUBLIC_SITE_URL` | The site's address for metadata and email links (defaults to `https://project-orchid.vercel.app`) |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Cloudflare Turnstile site key (public). Unset: the forms show no bot check. Cloudflare's always-pass test key is `1x00000000000000000000AA` |
 
 ## Database Setup
 
@@ -74,6 +77,24 @@ Run migrations in order against your Supabase project via **Dashboard → SQL Ed
 | `0005_write_policies.sql` | Full RLS write policies across all tables |
 | `0006_feature_completions.sql` | Forum replies RLS; receipts storage bucket and policies; RSVP read/check-in policies |
 | `0007_product_tracks.sql` | Adds `reviewer_notes`, `budget_category`, `waitlisted`, `left_at`, `notes`, `file_path` columns; claim/membership/profile update policies; audit log insert policy |
+| `0008_join_society_at_signup.sql` | The signup trigger joins the society picked on the Join form; `signup_societies()` lists societies for the form |
+| `0009_role_safe_policies.sql` | Closes role, claim and write holes (see `docs/security-fixes-0009.md`); `join_society()` and `check_in_rsvp()` |
+| `0010_remove_loose_hand_made_policies.sql` | Drops looser policies that were added by hand in the SQL editor and undid 0009 |
+| `0011_launch_rules.sql` | Sign-up email rule; `profile_needs` with consent; tighter profile reads; `author_name()`; `delete_my_account()` |
+| `0012_partner_societies.sql` | Loads the UKSSC partner societies and removes test societies and events (read its preview first) |
+
+### Auth settings (Supabase dashboard)
+
+These live in Supabase, not in the code:
+
+- **URL configuration:** Site URL `https://project-orchid.vercel.app`; redirect URLs `https://project-orchid.vercel.app/**` and `http://localhost:3000/**`.
+- **Email:** confirmation required; minimum password length 8; custom SMTP (Google Workspace, `smtp.gmail.com`, port 465, an app password).
+- **Email templates:** links point to `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=…` (`email`, `recovery`, `email_change`, `magiclink`). That page verifies only when the button is pressed, so university mail scanners can't use up the link.
+- **Attack protection:** CAPTCHA on, Turnstile, with the widget's secret key. With it on, every sign-up, log-in and reset needs a Turnstile token, so the site key must be set in the deployment.
+
+### Keeping the free project awake
+
+Free Supabase projects pause after about a week without activity. `vercel.json` has Vercel call `/api/keep-alive` once a day, which makes one small read. Functions run in London (`lhr1`), next to the database (`eu-west-2`).
 
 ### Storage Buckets
 

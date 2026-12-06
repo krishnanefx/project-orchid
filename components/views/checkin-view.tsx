@@ -1,212 +1,165 @@
 "use client";
 
-import { ArrowLeft, CheckCircle, QrCode, UsersThree, Warning } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { useApp } from "@/lib/app-context";
 import { getEventRsvpsAction } from "@/lib/actions";
+import { sampleRsvpsFor } from "@/lib/sample-data";
 import type { EventRsvp } from "@/lib/types";
+import { BackLink, Empty, HomeHeader, longWhen, timeOf } from "@/components/views/home/shared";
 
-const STATUS_STYLES = {
-  confirmed:  { bg: "var(--secondary-container)", color: "var(--on-secondary-container)", label: "Confirmed" },
-  checked_in: { bg: "#f0fdf4", color: "#15803d", label: "Checked In" },
-  waitlisted: { bg: "#fff8e1", color: "#b45309", label: "Waitlisted" },
-};
+// Check-in at the door, for UKSSC staff (any event) and a society's committee (their own events).
+// Check-in is by name: find the person, press Check in. People on the waiting list are listed
+// apart, to let in if there's room on the night. Checking someone in twice changes nothing.
 
 export function CheckinView() {
-  const { setView, currentUser, announce } = useApp();
+  const { checkInEventId, checkInFrom, leaveCheckIn, navigate, localEvents, setLocalEvents, currentUser, viewAs, demo, announce } = useApp();
+  const event = localEvents.find((e) => e.id === checkInEventId);
+  const eventId = event?.id;
 
-  const [eventId, setEventId] = useState<string | null>(null);
-  const [eventTitle, setEventTitle] = useState<string>("Event Check-in");
-  const [rsvps, setRsvps] = useState<EventRsvp[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [checkingIn, setCheckingIn] = useState<string | null>(null);
+  const role = viewAs ?? currentUser.role;
+  const isStaff = role === "super_admin" || role === "ukssc_staff";
+  const allowed = !!event && (isStaff || (role === "society_admin" && !!currentUser.societyId && event.societyIds.includes(currentUser.societyId)));
+
+  const [list, setList] = useState<EventRsvp[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [query, setQuery] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
-    const id = typeof window !== "undefined" ? sessionStorage.getItem("checkin_event_id") : null;
-    const title = typeof window !== "undefined" ? sessionStorage.getItem("checkin_event_title") : null;
-    if (id) {
-      setEventId(id);
-      setEventTitle(title ?? "Event Check-in");
-      getEventRsvpsAction(id)
-        .then((data) => { setRsvps(data); setLoading(false); })
-        .catch(() => setLoading(false));
-    } else {
-      setLoading(false);
-    }
-  }, []);
+    if (!eventId || !allowed) return;
+    const ev = localEvents.find((e) => e.id === eventId);
+    if (demo) { if (ev) setList(sampleRsvpsFor(ev)); return; }
+    getEventRsvpsAction(eventId)
+      .then(setList)
+      .catch(() => { setLoadFailed(true); setList([]); });
+    // Load once per event; check-ins after that update the list in place
+  }, [demo, eventId, allowed]);
 
-  async function handleCheckIn(rsvp: EventRsvp) {
-    if (!eventId) return;
-    setCheckingIn(rsvp.profileId);
-    try {
-      const res = await fetch("/api/events/checkin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ eventId, profileId: rsvp.profileId }),
-      });
-      if (!res.ok) {
-        const err = await res.json() as { error?: string };
-        announce(err.error ?? "Check-in failed.");
-        return;
-      }
-      const { checkedInAt } = await res.json() as { checkedInAt: string };
-      setRsvps((prev) => prev.map((r) =>
-        r.profileId === rsvp.profileId
-          ? { ...r, status: "checked_in", checkedInAt }
-          : r
-      ));
-      announce(`${rsvp.profileName} checked in.`);
-    } finally {
-      setCheckingIn(null);
-    }
+  const back = checkInFrom === "society-admin" ? "Back to Manage society" : checkInFrom === "dashboard" ? "Back to Home" : "Back to events";
+
+  if (!event || !allowed) {
+    return (
+      <main className="home" id="main">
+        <div className="app-page-top">
+          <BackLink onClick={() => navigate("events")}>Back to events</BackLink>
+          <HomeHeader title="Check-in">
+            {!event
+              ? "Pick an event on the Events page, then press Check in on it."
+              : "Only UKSSC staff, or the committee of a society running this event, can check people in."}
+          </HomeHeader>
+        </div>
+      </main>
+    );
   }
 
-  const filtered = rsvps.filter((r) =>
-    !search ||
-    r.profileName.toLowerCase().includes(search.toLowerCase()) ||
-    r.profileEmail.toLowerCase().includes(search.toLowerCase())
+  async function checkIn(rsvp: EventRsvp) {
+    if (!event || rsvp.checkedInAt) return;
+    let checkedInAt = new Date().toISOString();
+
+    if (!demo) {
+      setBusyId(rsvp.id);
+      try {
+        const res = await fetch("/api/events/checkin", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ eventId: event.id, profileId: rsvp.profileId }),
+        });
+        const body = (await res.json().catch(() => ({}))) as { error?: string; checkedInAt?: string };
+        if (!res.ok || !body.checkedInAt) {
+          announce(res.status === 409 ? `${rsvp.profileName} is already checked in.` : `${rsvp.profileName} wasn’t checked in. ${body.error ?? "Try again."}`);
+          return;
+        }
+        checkedInAt = body.checkedInAt;
+      } catch {
+        announce(`${rsvp.profileName} wasn’t checked in. Check your connection and try again.`);
+        return;
+      } finally {
+        setBusyId(null);
+      }
+    }
+
+    // Someone let in from the waiting list stays listed there, marked as let in
+    setList((prev) => (prev ?? []).map((r) => (r.id === rsvp.id ? { ...r, status: r.status === "waitlisted" ? "waitlisted" : "checked_in", checkedInAt } : r)));
+    setLocalEvents(localEvents.map((e) => (e.id === event.id ? { ...e, checkedIn: e.checkedIn + 1 } : e)));
+    announce(`${rsvp.profileName} is checked in.`);
+  }
+
+  const byName = (a: EventRsvp, b: EventRsvp) => a.profileName.localeCompare(b.profileName);
+  const q = query.trim().toLowerCase();
+  const matches = (r: EventRsvp) => !q || r.profileName.toLowerCase().includes(q) || r.profileEmail.toLowerCase().includes(q);
+
+  const all = list ?? [];
+  const going = all.filter((r) => r.status !== "waitlisted").sort(byName);
+  // The waiting list stays in the order people joined it
+  const waiting = all.filter((r) => r.status === "waitlisted").sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const here = going.filter((r) => r.checkedInAt).length;
+  const letIn = waiting.filter((r) => r.checkedInAt).length;
+  const shownGoing = going.filter(matches);
+  const shownWaiting = waiting.filter(matches);
+
+  const row = (r: EventRsvp, action: string) => (
+    <li key={r.id} className="home-row app-checkin-row">
+      <span className="home-row-main">
+        <span className="home-row-title">{r.profileName}</span>
+        {r.profileEmail ? <span className="home-row-meta">{r.profileEmail}</span> : null}
+      </span>
+      <span className="home-row-right">
+        {r.checkedInAt ? (
+          <span className="home-going">{action === "Let in" ? "Let in" : "Checked in"} at {timeOf(r.checkedInAt)}</span>
+        ) : (
+          <button type="button" className="app-text-button" disabled={busyId === r.id} onClick={() => checkIn(r)} aria-label={`${action} ${r.profileName}`}>
+            {busyId === r.id ? "Checking in…" : action}
+          </button>
+        )}
+      </span>
+    </li>
   );
 
-  const checkedInCount  = rsvps.filter((r) => r.status === "checked_in").length;
-  const confirmedCount  = rsvps.filter((r) => r.status === "confirmed").length;
-  const waitlistedCount = rsvps.filter((r) => r.status === "waitlisted").length;
-
   return (
-    <main className="stitch-main">
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8 }}>
-        <button
-          type="button"
-          className="stitch-nav-item"
-          style={{ display: "inline-flex", width: "auto" }}
-          onClick={() => setView("events")}
-        >
-          <ArrowLeft size={16} />
-          <span>Events</span>
-        </button>
+    <main className="home" id="main">
+      <div className="app-page-top">
+        <BackLink onClick={leaveCheckIn}>{back}</BackLink>
+        <HomeHeader title={event.title}>
+          {longWhen(event.startsAt)}<br />{event.location}
+        </HomeHeader>
       </div>
 
-      <div style={{ marginBottom: 20 }}>
-        <h1 style={{ fontFamily: "Plus Jakarta Sans, sans-serif", fontWeight: 800, fontSize: 26, color: "var(--on-surface)", marginBottom: 4, display: "flex", alignItems: "center", gap: 10 }}>
-          <QrCode size={26} style={{ color: "var(--primary)" }} weight="fill" />
-          {eventTitle}
-        </h1>
-        <p style={{ color: "var(--muted)", fontSize: 14 }}>
-          Check in attendees as they arrive. Click a name to mark them in.
-        </p>
-      </div>
-
-      {/* Stats row */}
-      <div style={{ display: "flex", gap: 12, marginBottom: 20, flexWrap: "wrap" }}>
-        {[
-          { label: "Checked In", value: checkedInCount,  color: "#15803d", bg: "#f0fdf4" },
-          { label: "Confirmed",  value: confirmedCount,   color: "var(--primary)", bg: "var(--primary-soft)" },
-          { label: "Waitlisted", value: waitlistedCount,  color: "#b45309", bg: "#fff8e1" },
-        ].map(({ label, value, color, bg }) => (
-          <div key={label} style={{ padding: "12px 20px", borderRadius: 10, background: bg, textAlign: "center", minWidth: 90 }}>
-            <div style={{ fontSize: 24, fontWeight: 800, color }}>{value}</div>
-            <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", color, opacity: 0.8 }}>{label}</div>
-          </div>
-        ))}
-        {rsvps.length > 0 && (
-          <div style={{ padding: "12px 20px", borderRadius: 10, background: "var(--surface-container, #f8f4fa)", textAlign: "center", minWidth: 90 }}>
-            <div style={{ fontSize: 24, fontWeight: 800, color: "var(--on-surface)" }}>
-              {Math.round((checkedInCount / rsvps.length) * 100)}%
-            </div>
-            <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", color: "var(--muted)" }}>Turnout</div>
-          </div>
-        )}
-      </div>
-
-      {!eventId && (
-        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 16px", borderRadius: 10, background: "#fff8e1", color: "#b45309", fontSize: 13, fontWeight: 600 }}>
-          <Warning size={16} weight="fill" />
-          No event selected. Go back to Events Hub and click "Check-in" on an event.
-        </div>
-      )}
-
-      {eventId && (
+      {list === null ? (
+        <Empty>Loading the list…</Empty>
+      ) : loadFailed ? (
+        <Empty>The list didn’t load. Check your connection, then go back and open check-in again.</Empty>
+      ) : all.length === 0 ? (
+        <Empty>No one has RSVPed yet. People can RSVP in Orchid on their phone, even at the door, and then you can check them in here.</Empty>
+      ) : (
         <>
-          <input
-            style={{ width: "100%", padding: "10px 14px", border: "1.5px solid var(--outline-variant, rgba(208,194,213,0.5))", borderRadius: 8, fontSize: 14, marginBottom: 14, boxSizing: "border-box" }}
-            placeholder="Search by name or email…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-
-          {loading ? (
-            <p style={{ color: "var(--muted)", fontSize: 14 }}>Loading attendees…</p>
-          ) : filtered.length === 0 ? (
-            <p style={{ color: "var(--muted)", fontSize: 14 }}>{search ? "No attendees match your search." : "No RSVPs for this event yet."}</p>
-          ) : (
-            <div style={{ display: "grid", gap: 8 }}>
-              {filtered.map((rsvp) => {
-                const statusStyle = STATUS_STYLES[rsvp.status] ?? STATUS_STYLES.confirmed;
-                const isCheckedIn = rsvp.status === "checked_in";
-                const isProcessing = checkingIn === rsvp.profileId;
-
-                return (
-                  <div
-                    key={rsvp.profileId}
-                    className="stitch-card"
-                    style={{
-                      padding: "14px 18px",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 14,
-                      opacity: isCheckedIn ? 0.75 : 1,
-                    }}
-                  >
-                    <div style={{
-                      width: 40, height: 40, borderRadius: "50%",
-                      background: isCheckedIn ? "#f0fdf4" : "var(--primary-soft)",
-                      display: "flex", alignItems: "center", justifyContent: "center",
-                      fontSize: 14, fontWeight: 800,
-                      color: isCheckedIn ? "#15803d" : "var(--primary)",
-                      flexShrink: 0,
-                    }}>
-                      {isCheckedIn
-                        ? <CheckCircle size={20} weight="fill" />
-                        : rsvp.profileName.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()}
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 14, fontWeight: 700, color: "var(--on-surface)" }}>{rsvp.profileName}</div>
-                      <div style={{ fontSize: 12, color: "var(--muted)" }}>
-                        {rsvp.profileEmail}
-                        {rsvp.checkedInAt && (
-                          <span> · Checked in {new Date(rsvp.checkedInAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</span>
-                        )}
-                      </div>
-                    </div>
-                    <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", padding: "3px 10px", borderRadius: 999, background: statusStyle.bg, color: statusStyle.color, flexShrink: 0 }}>
-                      {statusStyle.label}
-                    </span>
-                    {!isCheckedIn && rsvp.status !== "waitlisted" && (
-                      <button
-                        type="button"
-                        className="stitch-primary"
-                        style={{ fontSize: 12, padding: "6px 14px", flexShrink: 0 }}
-                        disabled={isProcessing}
-                        onClick={() => handleCheckIn(rsvp)}
-                      >
-                        {isProcessing ? "…" : "Check In"}
-                      </button>
-                    )}
-                    {rsvp.status === "waitlisted" && (
-                      <button
-                        type="button"
-                        className="stitch-secondary"
-                        style={{ fontSize: 12, padding: "6px 14px", flexShrink: 0 }}
-                        disabled={isProcessing}
-                        onClick={() => handleCheckIn(rsvp)}
-                      >
-                        {isProcessing ? "…" : "Admit"}
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
+          <div className="app-checkin-top">
+            <p className="app-count">
+              {here} of {going.length} checked in{letIn > 0 ? `, and ${letIn} let in from the waiting list` : ""}
+            </p>
+            <div className="app-field">
+              <label htmlFor="checkin-search">Find a name</label>
+              <input id="checkin-search" className="app-input" type="search" autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} />
             </div>
+          </div>
+
+          <section className="home-section" aria-label="On the list">
+            {shownGoing.length > 0 ? (
+              <ul className="home-list">{shownGoing.map((r) => row(r, "Check in"))}</ul>
+            ) : (
+              <Empty>No one called “{query.trim()}” has RSVPed. They can RSVP in Orchid on their phone, then you can check them in.</Empty>
+            )}
+          </section>
+
+          {waiting.length > 0 && (
+            <section className="home-section" aria-label="Waiting list">
+              <div className="home-section-head"><h2>Waiting list</h2></div>
+              <p className="home-body">If there’s room on the night, let people in from here, in this order.</p>
+              {shownWaiting.length > 0 ? (
+                <ul className="home-list">{shownWaiting.map((r) => row(r, "Let in"))}</ul>
+              ) : (
+                <Empty>No one on the waiting list matches “{query.trim()}”.</Empty>
+              )}
+            </section>
           )}
         </>
       )}

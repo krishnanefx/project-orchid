@@ -286,9 +286,9 @@ describe("profiles table", () => {
     const { data: { user } } = await client.auth.getUser();
     if (!user) return;
     const { error } = await client.from("profiles")
-      .update({ dietary_needs: "none" })
+      .update({ course: "Test course" })
       .eq("id", user.id);
-    expect(error?.code).not.toBe("42501");
+    expect(error).toBeNull();
   });
 });
 

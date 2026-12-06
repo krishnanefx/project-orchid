@@ -12,13 +12,13 @@ export default function NotFound() {
         <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
           <Link
             href="/dashboard"
-            style={{ padding: "10px 24px", borderRadius: 8, background: "#7c3aed", color: "#fff", fontWeight: 700, fontSize: 14, textDecoration: "none" }}
+            style={{ padding: "10px 24px", borderRadius: 8, background: "#7d2a73", color: "#fff", fontWeight: 700, fontSize: 14, textDecoration: "none" }}
           >
             Go to Dashboard
           </Link>
           <Link
             href="/"
-            style={{ padding: "10px 24px", borderRadius: 8, border: "2px solid #7c3aed", color: "#7c3aed", fontWeight: 700, fontSize: 14, textDecoration: "none" }}
+            style={{ padding: "10px 24px", borderRadius: 8, border: "2px solid #7d2a73", color: "#7d2a73", fontWeight: 700, fontSize: 14, textDecoration: "none" }}
           >
             Back to Home
           </Link>

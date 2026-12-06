@@ -71,7 +71,7 @@ function ClaimRow({
         </td>
         <td style={{ fontVariantNumeric: "tabular-nums" }}>GBP {claim.amount.toFixed(2)}</td>
         <td>
-          <span style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", padding: "2px 7px", borderRadius: 999, background: "#f3f0ff", color: "#6b21a8" }}>
+          <span style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", padding: "2px 7px", borderRadius: 999, background: "var(--primary-soft)", color: "var(--primary-ink)" }}>
             {claim.budgetCategory ?? "events"}
           </span>
         </td>
@@ -94,7 +94,7 @@ function ClaimRow({
       </tr>
       {expanded && canReview && (
         <tr>
-          <td colSpan={6} style={{ padding: "12px 16px", background: "var(--surface-container, #faf7fb)", borderTop: "none" }}>
+          <td colSpan={6} style={{ padding: "12px 16px", background: "var(--surface-container)", borderTop: "none" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <label style={{ fontSize: 12, fontWeight: 700, color: "var(--muted)" }}>
                 Reviewer notes
@@ -103,7 +103,7 @@ function ClaimRow({
                   onChange={(e) => setReviewNotes(e.target.value)}
                   placeholder="Add notes visible to the claimant…"
                   rows={2}
-                  style={{ width: "100%", marginTop: 4, padding: "8px 10px", border: "1.5px solid var(--outline-variant, rgba(208,194,213,0.5))", borderRadius: 8, fontSize: 13, resize: "vertical", boxSizing: "border-box" }}
+                  style={{ width: "100%", marginTop: 4, padding: "8px 10px", border: "1.5px solid var(--outline-variant)", borderRadius: 8, fontSize: 13, resize: "vertical", boxSizing: "border-box" }}
                 />
               </label>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

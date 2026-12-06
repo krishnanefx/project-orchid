@@ -1,267 +1,218 @@
 "use client";
 
-import { FloppyDisk, LockKey, User } from "@phosphor-icons/react";
-import { useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useApp } from "@/lib/app-context";
-import { sendPasswordResetAction, updateProfileAction } from "@/lib/actions";
-import { universities } from "@/lib/data";
+import { deleteMyAccountAction, getMyNeedsAction, saveMyNeedsAction, updateProfileAction } from "@/lib/actions";
+import { PRIVACY_VERSION } from "@/lib/auth-copy";
+import { Empty, HomeHeader, Section, dateLabel } from "@/components/views/home/shared";
 
-const inputStyle: React.CSSProperties = {
-  width: "100%",
-  padding: "10px 12px",
-  border: "1.5px solid var(--outline-variant, rgba(208,194,213,0.5))",
-  borderRadius: 8,
-  fontSize: 14,
-  color: "var(--on-surface)",
-  background: "var(--surface-bright, #fff)",
-  outline: "none",
-  boxSizing: "border-box",
-};
+// Settings: your details, your dietary and accessibility needs (kept only with your consent,
+// UK GDPR special category data), your password, and deleting your account.
 
 const ROLE_LABELS: Record<string, string> = {
-  student_member: "Student Member",
-  ukssc_staff: "UKSSC EXCO",
-  alumni: "Alumni",
-  super_admin: "Super Admin",
-  society_admin: "Society Admin",
-  finance_reviewer: "Finance Reviewer",
+  student_member: "Student",
+  society_admin: "Society committee",
+  ukssc_staff: "UKSSC staff",
+  finance_reviewer: "UKSSC finance",
+  super_admin: "Super admin",
+  alumni: "Alum",
   sponsor: "Sponsor",
 };
 
-const STUDY_YEARS = ["1st Year", "2nd Year", "3rd Year", "4th Year", "Masters", "PhD", "Other"];
+const STUDY_YEARS = ["1st year", "2nd year", "3rd year", "4th year", "Masters", "PhD", "Other"];
+
+const messageOf = (err: unknown) => (err instanceof Error && err.message ? err.message : "Try again.");
 
 export function SettingsView() {
-  const { currentUser, setCurrentUser, localSocieties, announce } = useApp();
+  const { currentUser, setCurrentUser, localSocieties, announce, demo } = useApp();
+  const signedIn = !demo && !!currentUser.id;
+  const society = localSocieties.find((s) => s.id === currentUser.societyId);
 
+  return (
+    <main className="home" id="main">
+      <HomeHeader title="Settings">
+        {currentUser.email ? `${currentUser.email} · ` : ""}
+        {ROLE_LABELS[currentUser.role] ?? currentUser.role}
+        {society ? ` · ${society.name}` : ""}
+      </HomeHeader>
+
+      <DetailsForm key={currentUser.id || "demo"} signedIn={signedIn} onSaved={(patch) => setCurrentUser({ ...currentUser, ...patch })} announce={announce} />
+      <NeedsForm signedIn={signedIn} announce={announce} />
+
+      <Section title="Password">
+        <p className="home-body">Choose a new password for your account.</p>
+        <div className="home-actions">
+          <a className="app-button app-button--line" href="/reset-password">Change your password</a>
+        </div>
+      </Section>
+
+      <DeleteAccount signedIn={signedIn} />
+    </main>
+  );
+}
+
+function DetailsForm({ signedIn, onSaved, announce }: { signedIn: boolean; onSaved: (patch: { name: string; course?: string; year?: string }) => void; announce: (m: string) => void }) {
+  const { currentUser } = useApp();
   const [name, setName] = useState(currentUser.name);
   const [course, setCourse] = useState(currentUser.course ?? "");
   const [year, setYear] = useState(currentUser.year ?? "");
-  const [dietary, setDietary] = useState(currentUser.dietaryNeeds ?? "");
-  const [accessibility, setAccessibility] = useState(currentUser.accessibilityNeeds ?? "");
+  const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [sendingReset, setSendingReset] = useState(false);
 
-  const university = universities.find((u) => u.id === currentUser.universityId);
-  const mySociety = localSocieties.find((s) => s.id === currentUser.societyId);
-
-  const initials = currentUser.name
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase() || "?";
-
-  async function handleSave() {
-    if (!name.trim()) {
-      announce("Name cannot be empty.");
-      return;
-    }
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) { setError("Write your name."); document.getElementById("set-name")?.focus(); return; }
+    setError("");
     setSaving(true);
-    setSaved(false);
-
-    const patch = {
-      fullName: name.trim(),
-      course: course.trim() || undefined,
-      studyYear: year || undefined,
-      dietaryNeeds: dietary.trim() || undefined,
-      accessibilityNeeds: accessibility.trim() || undefined,
-    };
-
-    setCurrentUser({ ...currentUser, name: name.trim(), course: course.trim() || undefined, year: year || undefined, dietaryNeeds: dietary.trim() || undefined, accessibilityNeeds: accessibility.trim() || undefined });
-
     try {
-      await updateProfileAction(currentUser.id, patch);
-      setSaved(true);
-      announce("Profile updated.");
-    } catch {
-      announce("Failed to save — changes applied locally only.");
+      if (signedIn) await updateProfileAction(currentUser.id, { fullName: name.trim(), course: course.trim() || undefined, studyYear: year || undefined });
+      onSaved({ name: name.trim(), course: course.trim() || undefined, year: year || undefined });
+      announce("Saved your details.");
+    } catch (err) {
+      setError(`Your details weren’t saved. ${messageOf(err)}`);
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <main className="stitch-main">
-      <div style={{ maxWidth: 640 }}>
-        <div style={{ marginBottom: 28 }}>
-          <h1 style={{ fontFamily: "Plus Jakarta Sans, sans-serif", fontWeight: 800, fontSize: 26, color: "var(--on-surface)", marginBottom: 4 }}>
-            Profile Settings
-          </h1>
-          <p style={{ color: "var(--muted)", fontSize: 14 }}>
-            Your personal details are used across the platform to personalise your experience.
+    <Section title="Your details">
+      <form className="app-form app-form--boxless" onSubmit={save} noValidate>
+        <div className="app-field">
+          <label htmlFor="set-name">Name</label>
+          <input id="set-name" className="app-input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" aria-invalid={!!error && !name.trim()} />
+        </div>
+        <div className="app-form-row">
+          <div className="app-field">
+            <label htmlFor="set-course">Course</label>
+            <input id="set-course" className="app-input" value={course} onChange={(e) => setCourse(e.target.value)} />
+          </div>
+          <div className="app-field">
+            <label htmlFor="set-year">Year of study</label>
+            <select id="set-year" className="app-input" value={year} onChange={(e) => setYear(e.target.value)}>
+              <option value="">Not given</option>
+              {STUDY_YEARS.map((y) => <option key={y} value={y}>{y}</option>)}
+            </select>
+          </div>
+        </div>
+        {error ? <p className="app-error" role="alert">{error}</p> : null}
+        <div className="home-actions">
+          <button type="submit" className="app-button app-button--solid" disabled={saving}>{saving ? "Saving…" : "Save your details"}</button>
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+function NeedsForm({ signedIn, announce }: { signedIn: boolean; announce: (m: string) => void }) {
+  const [loaded, setLoaded] = useState(!signedIn);
+  const [dietary, setDietary] = useState("");
+  const [accessibility, setAccessibility] = useState("");
+  const [consentedAt, setConsentedAt] = useState<string | undefined>();
+  const [consent, setConsent] = useState(false);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    getMyNeedsAction()
+      .then((n) => { setDietary(n.dietaryNeeds); setAccessibility(n.accessibilityNeeds); setConsentedAt(n.consentedAt); })
+      .catch(() => setError("Your needs didn’t load. Reload the page to try again."))
+      .finally(() => setLoaded(true));
+  }, [signedIn]);
+
+  const anything = !!(dietary.trim() || accessibility.trim());
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (anything && !consent) { setError("Tick the box to agree, or clear both boxes."); document.getElementById("needs-consent")?.focus(); return; }
+    setError("");
+    setSaving(true);
+    try {
+      if (signedIn) await saveMyNeedsAction({ dietaryNeeds: dietary, accessibilityNeeds: accessibility, consent, policyVersion: PRIVACY_VERSION });
+      setConsentedAt(anything ? new Date().toISOString() : undefined);
+      setConsent(false);
+      announce(anything ? "Saved your needs." : "Cleared your needs.");
+    } catch (err) {
+      setError(`Your needs weren’t saved. ${messageOf(err)}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Section title="Dietary and accessibility needs">
+      {!loaded ? (
+        <Empty>Loading…</Empty>
+      ) : (
+        <form className="app-form app-form--boxless" onSubmit={save} noValidate>
+          <p className="app-hint">
+            Optional. If you give them, only you, UKSSC staff and your society’s committee can see them, so events can cater for you. Clear both boxes and save to remove them.{" "}
+            <a className="home-inline-link" href="/privacy" target="_blank" rel="noopener">How Orchid keeps them</a>
           </p>
-        </div>
-
-        {/* Identity card */}
-        <div className="stitch-card" style={{ padding: 24, marginBottom: 16, display: "flex", alignItems: "center", gap: 20 }}>
-          <div style={{
-            width: 60, height: 60, borderRadius: "50%",
-            background: "var(--primary-soft)",
-            border: "3px solid var(--primary)",
-            display: "flex", alignItems: "center", justifyContent: "center",
-            fontSize: 18, fontWeight: 800, color: "var(--primary)", flexShrink: 0,
-          }}>
-            {initials}
+          <div className="app-field">
+            <label htmlFor="needs-dietary">Dietary needs</label>
+            <input id="needs-dietary" className="app-input" value={dietary} maxLength={500} onChange={(e) => setDietary(e.target.value)} />
           </div>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 18, fontWeight: 700, color: "var(--on-surface)" }}>{currentUser.name}</div>
-            <div style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{currentUser.email}</div>
-            <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
-              <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", padding: "3px 10px", borderRadius: 999, background: "var(--primary-soft)", color: "var(--primary)" }}>
-                {ROLE_LABELS[currentUser.role] ?? currentUser.role}
-              </span>
-              {university && (
-                <span style={{ fontSize: 11, fontWeight: 600, padding: "3px 10px", borderRadius: 999, background: "var(--surface-container)", color: "var(--muted)" }}>
-                  {university.name}
-                </span>
-              )}
-              {mySociety && (
-                <span style={{ fontSize: 11, fontWeight: 600, padding: "3px 10px", borderRadius: 999, background: "var(--secondary-container)", color: "var(--on-secondary-container)" }}>
-                  {mySociety.name}
-                </span>
-              )}
-            </div>
+          <div className="app-field">
+            <label htmlFor="needs-access">Accessibility needs</label>
+            <input id="needs-access" className="app-input" value={accessibility} maxLength={500} onChange={(e) => setAccessibility(e.target.value)} />
           </div>
-        </div>
-
-        {/* Editable fields */}
-        <div className="stitch-card" style={{ padding: 24, marginBottom: 16 }}>
-          <h3 style={{ fontSize: 13, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--on-surface)", marginBottom: 20 }}>
-            Personal Details
-          </h3>
-          <div style={{ display: "grid", gap: 16 }}>
-            <div>
-              <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "var(--muted)", marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                Full Name
+          {anything && (
+            <div className="app-check">
+              <input id="needs-consent" type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+              <label htmlFor="needs-consent">
+                I agree that Orchid keeps these needs so events can cater for me. I can clear them at any time.
+                {consentedAt ? ` (You last agreed on ${dateLabel(consentedAt)}.)` : ""}
               </label>
-              <input
-                style={inputStyle}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Your full name"
-              />
             </div>
-
-            <div>
-              <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "var(--muted)", marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                Email
-              </label>
-              <input
-                style={{ ...inputStyle, opacity: 0.6, cursor: "not-allowed" }}
-                value={currentUser.email}
-                disabled
-              />
-              <p style={{ fontSize: 11, color: "var(--muted)", marginTop: 4 }}>Email is managed through your authentication provider.</p>
-            </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-              <div>
-                <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "var(--muted)", marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                  Course / Degree
-                </label>
-                <input
-                  style={inputStyle}
-                  value={course}
-                  onChange={(e) => setCourse(e.target.value)}
-                  placeholder="e.g. BSc Computer Science"
-                />
-              </div>
-              <div>
-                <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "var(--muted)", marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                  Year of Study
-                </label>
-                <select style={inputStyle} value={year} onChange={(e) => setYear(e.target.value)}>
-                  <option value="">Select year…</option>
-                  {STUDY_YEARS.map((y) => <option key={y} value={y}>{y}</option>)}
-                </select>
-              </div>
-            </div>
+          )}
+          {error ? <p className="app-error" role="alert">{error}</p> : null}
+          <div className="home-actions">
+            <button type="submit" className="app-button app-button--line" disabled={saving}>{saving ? "Saving…" : anything ? "Save your needs" : "Save"}</button>
           </div>
-        </div>
+        </form>
+      )}
+    </Section>
+  );
+}
 
-        {/* Welfare fields */}
-        <div className="stitch-card" style={{ padding: 24, marginBottom: 24 }}>
-          <h3 style={{ fontSize: 13, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--on-surface)", marginBottom: 6 }}>
-            Welfare &amp; Accessibility
-          </h3>
-          <p style={{ fontSize: 12, color: "var(--muted)", marginBottom: 20 }}>
-            Shared with event organisers only, to help us accommodate you at UKSSC events.
-          </p>
-          <div style={{ display: "grid", gap: 16 }}>
-            <div>
-              <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "var(--muted)", marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                Dietary Requirements
-              </label>
-              <input
-                style={inputStyle}
-                value={dietary}
-                onChange={(e) => setDietary(e.target.value)}
-                placeholder="e.g. Halal, Vegetarian, No nuts"
-              />
-            </div>
-            <div>
-              <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "var(--muted)", marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                Accessibility Needs
-              </label>
-              <input
-                style={inputStyle}
-                value={accessibility}
-                onChange={(e) => setAccessibility(e.target.value)}
-                placeholder="e.g. Wheelchair access, BSL interpreter"
-              />
-            </div>
-          </div>
-        </div>
+function DeleteAccount({ signedIn }: { signedIn: boolean }) {
+  const { announce } = useApp();
+  const [asking, setAsking] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState("");
 
-        {/* Account security */}
-        <div className="stitch-card" style={{ padding: 24, marginBottom: 24 }}>
-          <h3 style={{ fontSize: 13, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--on-surface)", marginBottom: 6 }}>
-            Account Security
-          </h3>
-          <p style={{ fontSize: 12, color: "var(--muted)", marginBottom: 16 }}>
-            A password reset link will be sent to <strong>{currentUser.email}</strong>. Follow the link to set a new password.
-          </p>
-          <button
-            type="button"
-            className="stitch-secondary"
-            disabled={sendingReset}
-            style={{ display: "flex", alignItems: "center", gap: 8 }}
-            onClick={async () => {
-              setSendingReset(true);
-              try {
-                await sendPasswordResetAction(currentUser.email);
-                announce("Password reset email sent — check your inbox.");
-              } catch {
-                announce("Failed to send reset email. Try again.");
-              } finally {
-                setSendingReset(false);
-              }
-            }}
-          >
-            <LockKey size={15} />
-            {sendingReset ? "Sending…" : "Send Password Reset Email"}
-          </button>
-        </div>
+  async function remove() {
+    if (!signedIn) { announce("This is sample data, so there’s no account to delete."); setAsking(false); return; }
+    setDeleting(true);
+    setError("");
+    try {
+      await deleteMyAccountAction();
+      // A full page load, so nothing of the account stays in memory
+      window.location.assign("/");
+    } catch (err) {
+      setError(`Your account wasn’t deleted. ${messageOf(err)}`);
+      setDeleting(false);
+    }
+  }
 
-        <div style={{ display: "flex", justifyContent: "flex-end" }}>
-          <button
-            type="button"
-            className="stitch-primary"
-            onClick={handleSave}
-            disabled={saving}
-            style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 28px" }}
-          >
-            {saving ? (
-              "Saving…"
-            ) : saved ? (
-              <><User size={15} weight="fill" /> Saved!</>
-            ) : (
-              <><FloppyDisk size={15} /> Save Profile</>
-            )}
-          </button>
+  return (
+    <Section title="Delete your account">
+      <p className="home-body">
+        Deleting your account removes your profile, society memberships, RSVPs and forum replies straight away, and can’t be undone. Threads you started stay for other people’s replies, without your name or text. Expense claims you made are kept for 6 years, as UK rules for financial records require.
+      </p>
+      {asking ? (
+        <div className="home-actions">
+          <button type="button" className="app-button app-button--danger" onClick={remove} disabled={deleting}>{deleting ? "Deleting…" : "Yes, delete my account"}</button>
+          <button type="button" className="app-text-button" onClick={() => setAsking(false)} disabled={deleting}>Keep my account</button>
         </div>
-      </div>
-    </main>
+      ) : (
+        <div className="home-actions">
+          <button type="button" className="app-button app-button--line app-button--line-danger" onClick={() => setAsking(true)}>Delete my account</button>
+        </div>
+      )}
+      {error ? <p className="app-error" role="alert">{error}</p> : null}
+    </Section>
   );
 }

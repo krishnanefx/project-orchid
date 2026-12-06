@@ -122,7 +122,7 @@ function ThreadDetail({
           onChange={(e) => setDraftBody(e.target.value)}
           placeholder="Share your thoughts…"
           rows={3}
-          style={{ width: "100%", resize: "vertical", padding: "10px 12px", border: "1.5px solid var(--outline-variant, rgba(208,194,213,0.5))", borderRadius: 8, fontSize: 14, color: "var(--on-surface)", background: "var(--surface-bright, #fff)", boxSizing: "border-box", lineHeight: 1.6 }}
+          style={{ width: "100%", resize: "vertical", padding: "10px 12px", border: "1.5px solid var(--outline-variant)", borderRadius: 8, fontSize: 14, color: "var(--on-surface)", background: "var(--surface-bright)", boxSizing: "border-box", lineHeight: 1.6 }}
           onKeyDown={(e) => { if (e.key === "Enter" && e.ctrlKey) postReply(); }}
         />
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 10 }}>

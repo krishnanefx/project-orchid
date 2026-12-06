@@ -108,8 +108,6 @@ export function mapProfile(row: Record<string, unknown>): Profile {
     societyId: row.society_id as string | undefined,
     course: row.course as string | undefined,
     year: (row.study_year ?? row.year) as string | undefined,
-    dietaryNeeds: row.dietary_needs as string | undefined,
-    accessibilityNeeds: row.accessibility_needs as string | undefined,
     consentStatus: (row.consent_status ?? "pending") as Profile["consentStatus"],
     verified: (row.verified ?? false) as boolean,
   };
