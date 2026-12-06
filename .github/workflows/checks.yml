@@ -1,0 +1,48 @@
+# Runs the type check, the tests and a production build on every pull request and every push to
+# main, so a broken change shows up before it's merged. Every Monday it also checks the packages
+# the live site uses against GitHub's list of security advisories: if a new one is found, the run
+# fails and GitHub emails you (Settings → Notifications → Actions), and `npm audit fix` on a branch
+# is usually the fix.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 8 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      # Placeholder Supabase values: the build only needs them to exist
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder
+
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      # Only the packages the live site runs, and only high or critical advisories
+      - run: npm audit --omit=dev --audit-level=high

@@ -11,7 +11,7 @@ import { partnerCount } from "@/lib/partner-societies";
 // the claim steps as the section is read.
 
 const tools = [
-  { title: "Keep the member list", text: "See who’s joined, approve the new faces and tidy up the people who’ve left." },
+  { title: "See your members", text: "Everyone who’s joined your society, in one list. No more spreadsheet passed round the committee." },
   { title: "Publish events", text: "Set a capacity and walk away. A waitlist kicks in by itself once it’s full." },
   { title: "Check people in", text: "Tick names off the RSVP list at the door. No clipboard required." },
   { title: "Send claims to finance", text: "Amount, what it was for, the receipt. No more chasing reimbursements over WhatsApp." },

@@ -6,6 +6,7 @@ import { createEventAction, getSocietyMembersAction, updateEventAction, updateSo
 import { universities } from "@/lib/data";
 import { sampleMembersFor } from "@/lib/sample-data";
 import type { MemberRow, OrchidEvent, Society } from "@/lib/types";
+import { LIMITS } from "@/lib/limits";
 import { Empty, HomeHeader, InviteLink, Section, dateLabel, finished, shortDay, timeOf, upcoming } from "@/components/views/home/shared";
 
 // Manage society: for a society's committee (role society_admin, their own society) and for
@@ -195,7 +196,7 @@ function PageTab({ society }: { society: Society }) {
   return (
     <form className="app-form" onSubmit={save} noValidate>
       <Field id="soc-name" label="Name" error={errors.name}>
-        {(d) => <input id="soc-name" className="app-input" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={!!errors.name} aria-describedby={d} autoComplete="off" />}
+        {(d) => <input id="soc-name" className="app-input" value={name} maxLength={LIMITS.societyName} onChange={(e) => setName(e.target.value)} aria-invalid={!!errors.name} aria-describedby={d} autoComplete="off" />}
       </Field>
 
       <Field id="soc-line" label="One line about the society" hint="Shown under its name in the societies list.">
@@ -203,7 +204,7 @@ function PageTab({ society }: { society: Society }) {
       </Field>
 
       <Field id="soc-about" label="About" hint="The main text on the society page: what you do, and who it’s for.">
-        {(d) => <textarea id="soc-about" className="app-input" rows={6} value={bio} onChange={(e) => setBio(e.target.value)} aria-describedby={d} />}
+        {(d) => <textarea id="soc-about" className="app-input" rows={6} value={bio} maxLength={LIMITS.societyAbout} onChange={(e) => setBio(e.target.value)} aria-describedby={d} />}
       </Field>
 
       <Field id="soc-year" label="Year founded" error={errors.founded}>
@@ -211,7 +212,7 @@ function PageTab({ society }: { society: Society }) {
       </Field>
 
       <Field id="soc-tags" label="Tags" hint="Separate them with commas, for example: Food, Sport, Careers. The societies list shows the first three.">
-        {(d) => <input id="soc-tags" className="app-input" value={tags} onChange={(e) => setTags(e.target.value)} aria-describedby={d} />}
+        {(d) => <input id="soc-tags" className="app-input" value={tags} maxLength={LIMITS.tags} onChange={(e) => setTags(e.target.value)} aria-describedby={d} />}
       </Field>
 
       <fieldset className="app-fieldset" aria-describedby="soc-links-hint">
@@ -219,7 +220,7 @@ function PageTab({ society }: { society: Society }) {
         <p className="app-hint" id="soc-links-hint">Instagram, Linktree or your website.</p>
         {links.map((link, i) => (
           <div key={i} className="app-line-item">
-            <input className="app-input" aria-label={`Link ${i + 1}`} value={link} placeholder="instagram.com/yoursoc" onChange={(e) => setLinks(links.map((l, j) => (j === i ? e.target.value : l)))} />
+            <input className="app-input" aria-label={`Link ${i + 1}`} value={link} maxLength={LIMITS.link} placeholder="instagram.com/yoursoc" onChange={(e) => setLinks(links.map((l, j) => (j === i ? e.target.value : l)))} />
             <button type="button" className="app-text-button" onClick={() => setLinks(links.filter((_, j) => j !== i))} aria-label={`Remove link ${i + 1}`}>Remove</button>
           </div>
         ))}
@@ -233,8 +234,8 @@ function PageTab({ society }: { society: Society }) {
         <p className="app-hint" id="soc-committee-hint">Shown on the society page. Being on this list doesn’t give anyone access to Manage society: UKSSC staff do that.</p>
         {people.map((p, i) => (
           <div key={i} className="app-person">
-            <input className="app-input" aria-label={`Committee member ${i + 1}, name`} placeholder="Name" value={p.name} onChange={(e) => setPerson(i, { name: e.target.value })} />
-            <input className="app-input" aria-label={`Committee member ${i + 1}, role`} placeholder="Role, such as President" value={p.role} onChange={(e) => setPerson(i, { role: e.target.value })} />
+            <input className="app-input" aria-label={`Committee member ${i + 1}, name`} placeholder="Name" maxLength={LIMITS.committeeName} value={p.name} onChange={(e) => setPerson(i, { name: e.target.value })} />
+            <input className="app-input" aria-label={`Committee member ${i + 1}, role`} placeholder="Role, such as President" maxLength={LIMITS.committeeRole} value={p.role} onChange={(e) => setPerson(i, { role: e.target.value })} />
             <button type="button" className="app-text-button" onClick={() => setPeople(people.filter((_, j) => j !== i))} aria-label={`Remove committee member ${i + 1}`}>Remove</button>
           </div>
         ))}
@@ -414,7 +415,7 @@ function EventForm({ society, event, onDone }: { society: Society; event?: Orchi
       <h2 className="app-form-title">{heading}</h2>
 
       <Field id="ev-title" label="What it’s called" error={errors.title}>
-        {(dd) => <input ref={first} id="ev-title" className="app-input" value={d.title} onChange={(e) => set({ title: e.target.value })} aria-invalid={!!errors.title} aria-describedby={dd} autoComplete="off" />}
+        {(dd) => <input ref={first} id="ev-title" className="app-input" value={d.title} maxLength={LIMITS.eventTitle} onChange={(e) => set({ title: e.target.value })} aria-invalid={!!errors.title} aria-describedby={dd} autoComplete="off" />}
       </Field>
 
       <div className="app-form-row">
@@ -427,11 +428,11 @@ function EventForm({ society, event, onDone }: { society: Society; event?: Orchi
       </div>
 
       <Field id="ev-location" label="Where" error={errors.location}>
-        {(dd) => <input id="ev-location" className="app-input" value={d.location} onChange={(e) => set({ location: e.target.value })} aria-invalid={!!errors.location} aria-describedby={dd} />}
+        {(dd) => <input id="ev-location" className="app-input" value={d.location} maxLength={LIMITS.eventLocation} onChange={(e) => set({ location: e.target.value })} aria-invalid={!!errors.location} aria-describedby={dd} />}
       </Field>
 
       <Field id="ev-about" label="What to expect (optional)" hint="Shown under the event on the Events page and members’ home screens.">
-        {(dd) => <textarea id="ev-about" className="app-input" rows={3} value={d.description} onChange={(e) => set({ description: e.target.value })} aria-describedby={dd} />}
+        {(dd) => <textarea id="ev-about" className="app-input" rows={3} value={d.description} maxLength={LIMITS.eventAbout} onChange={(e) => set({ description: e.target.value })} aria-describedby={dd} />}
       </Field>
 
       {failed ? <p className="app-error" role="alert">{failed}</p> : null}

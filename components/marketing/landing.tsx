@@ -27,8 +27,8 @@ const memberPhotos = [
 ];
 
 const questions = [
-  { q: "Who can join?", a: "Students at UK universities, plus alumni and sponsors. UKSSC staff set up alumni and sponsor accounts: email enquiries@theukssc.co.uk for one." },
-  { q: "I’ve graduated. Can I still come along?", a: "Yes. Alumni accounts can RSVP to events and hang out in the forums." },
+  { q: "Who can join?", a: "Students at UK universities, with their university email (the one ending .ac.uk). Accounts for alumni and sponsors aren’t open yet: email enquiries@theukssc.co.uk if you’d like one." },
+  { q: "I’ve graduated. Can I still come along?", a: "If your university gave you an alumni email ending .ac.uk, you can join with that. Accounts for other email addresses aren’t open yet." },
   { q: "My SingSoc isn’t on the list.", a: "Email vp-outreach@theukssc.co.uk. Thinking of starting one? Same address." },
   { q: "Who’s behind Orchid?", a: "The UKSSC committee, who are students too." },
 ];

@@ -4,9 +4,12 @@ import { CheckCircle, DownloadSimple, FileArrowUp, Note, Receipt, Warning } from
 import { useState } from "react";
 import { z } from "zod";
 import { useApp } from "@/lib/app-context";
-import { reviewClaimAction, submitClaimAction, uploadReceiptAction } from "@/lib/actions";
+import { attachReceiptAction, reviewClaimAction, submitClaimAction } from "@/lib/actions";
+import { RECEIPT_ACCEPT, receiptKind, receiptPath, receiptProblem } from "@/lib/receipts";
+import { createClient } from "@/lib/supabase";
 import type { BudgetCategory, ClaimStatus, ReimbursementClaim } from "@/lib/types";
 import { downloadCsv } from "@/lib/utils";
+import { LIMITS } from "@/lib/limits";
 import { PageHeader } from "@/components/ui/primitives";
 
 const claimSchema = z.object({
@@ -100,6 +103,7 @@ function ClaimRow({
                 Reviewer notes
                 <textarea
                   value={reviewNotes}
+                  maxLength={LIMITS.reviewerNotes}
                   onChange={(e) => setReviewNotes(e.target.value)}
                   placeholder="Add notes visible to the claimant…"
                   rows={2}
@@ -151,11 +155,27 @@ export function ClaimsView() {
   const [amount, setAmount] = useState("");
   const [budgetCategory, setBudgetCategory] = useState<BudgetCategory>("events");
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
-  const [formErrors, setFormErrors] = useState<{ purpose?: string; amount?: string }>({});
+  const [formErrors, setFormErrors] = useState<{ purpose?: string; amount?: string; receipt?: string }>({});
   const [submitting, setSubmitting] = useState(false);
 
   const canReview = currentUser.role === "finance_reviewer" || currentUser.role === "super_admin" || currentUser.role === "ukssc_staff";
   const canSubmit = can("submit_claims");
+
+  async function uploadReceipt(file: File, claimId: string) {
+    const supabase = createClient();
+    const kind = receiptKind(file);
+    if (!supabase || !kind) throw new Error("Can't upload this receipt.");
+    const path = receiptPath(currentUser.id, claimId, kind.ext);
+    const { error } = await supabase.storage.from("receipts").upload(path, file, { contentType: kind.contentType });
+    if (error) throw error;
+    await attachReceiptAction(claimId, path, file.name);
+  }
+
+  function chooseReceipt(file: File | null) {
+    const problem = file ? receiptProblem(file) : null;
+    setFormErrors((errors) => ({ ...errors, receipt: problem ?? undefined }));
+    setReceiptFile(problem ? null : file);
+  }
 
   async function submitClaim() {
     if (!canSubmit) {
@@ -207,12 +227,9 @@ export function ClaimsView() {
         currentUser.id,
       );
 
-      // Upload receipt if provided
+      // Upload the receipt straight to storage, then attach it to the claim
       if (receiptFile && saved.id) {
-        const fd = new FormData();
-        fd.append("file", receiptFile);
-        fd.append("claimId", saved.id);
-        await uploadReceiptAction(fd).catch(() => {
+        await uploadReceipt(receiptFile, saved.id).catch(() => {
           announce("Claim saved — receipt upload failed. You can re-attach it later.");
         });
       }
@@ -319,6 +336,7 @@ export function ClaimsView() {
                 Purpose *
                 <input
                   value={purpose}
+                  maxLength={LIMITS.claimPurpose}
                   onChange={(e) => setPurpose(e.target.value)}
                   placeholder="Event supplies, venue hire…"
                   aria-describedby={formErrors.purpose ? "err-purpose" : undefined}
@@ -345,12 +363,14 @@ export function ClaimsView() {
                 </select>
               </label>
               <label>
-                Receipt (PDF or image)
+                Receipt (PDF or photo, up to 10 MB)
                 <input
                   type="file"
-                  accept=".pdf,.jpg,.jpeg,.png,.heic,.webp"
-                  onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)}
+                  accept={RECEIPT_ACCEPT}
+                  onChange={(e) => chooseReceipt(e.target.files?.[0] ?? null)}
+                  aria-describedby={formErrors.receipt ? "err-receipt" : undefined}
                 />
+                {formErrors.receipt && <span id="err-receipt" className="field-error">{formErrors.receipt}</span>}
                 {receiptFile && (
                   <span style={{ fontSize: 11, color: "var(--primary)", marginTop: 4, display: "block" }}>
                     <CheckCircle size={12} style={{ display: "inline", verticalAlign: "middle" }} /> {receiptFile.name}
