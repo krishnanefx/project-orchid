@@ -83,6 +83,7 @@ Run migrations in order against your Supabase project via **Dashboard → SQL Ed
 | `0011_launch_rules.sql` | Sign-up email rule; `profile_needs` with consent; tighter profile reads; `author_name()`; `delete_my_account()` |
 | `0012_partner_societies.sql` | Loads the UKSSC partner societies and removes test societies and events (read its preview first) |
 | `0013_end_society_link_when_membership_ends.sql` | When a membership ends, the person is unlinked from that society (a society admin becomes a student), so the old committee stops seeing them |
+| `0014_tidy_counts_functions_resources_bucket.sql` | Member counts drop when a membership ends; fixed search paths and no direct calls to trigger functions; the public `resources` storage bucket for staff uploads |
 
 ### Auth settings (Supabase dashboard)
 
