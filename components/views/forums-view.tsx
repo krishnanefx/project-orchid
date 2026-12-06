@@ -226,6 +226,10 @@ export function ForumsView() {
         copy="Discuss housing, careers, arrivals and society planning with verified UKSSC members."
         filters={["All Boards", "Open", "Society Boards", "Pinned"]}
       />
+      <p style={{ margin: "-8px 0 20px", fontSize: 15, color: "var(--text-secondary)" }}>
+        Everyone who posts agrees to the{" "}
+        <a className="home-inline-link" href="/terms#forum-rules" target="_blank" rel="noopener">forum rules</a>. To report a post, email enquiries@theukssc.co.uk.
+      </p>
       <section className="two-column">
         <div>
           {/* Open boards */}

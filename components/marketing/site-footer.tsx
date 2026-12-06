@@ -25,6 +25,7 @@ export function SiteFooter({ heading }: { heading?: string }) {
             <li><a href="https://t.me/uksscchannel" rel="external noopener" className="flex min-h-11 items-center"><span className="o-link">Telegram</span></a></li>
             <li><a href="mailto:enquiries@theukssc.co.uk" className="flex min-h-11 items-center"><span className="o-link">enquiries@theukssc.co.uk</span></a></li>
             <li><Link href={"/privacy" as Route} className="flex min-h-11 items-center"><span className="o-link">Privacy notice</span></Link></li>
+            <li><Link href={"/terms" as Route} className="flex min-h-11 items-center"><span className="o-link">Terms and forum rules</span></Link></li>
           </ul>
           <p className="text-[0.875rem] text-on-surface-variant">{`© ${new Date().getFullYear()} UKSSC`}</p>
         </div>

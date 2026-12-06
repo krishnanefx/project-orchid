@@ -128,7 +128,7 @@ export function ForgotPasswordForm() {
   );
 }
 
-/** "I'm 16 or over, and I've read the privacy notice." The notice opens in a new tab, so what's typed stays. */
+/** "I'm 16 or over, I agree to the terms, and I've read the privacy notice." Both open in a new tab, so what's typed stays. */
 function AgreeBox({ error }: { error?: string }) {
   return (
     <div>
@@ -143,7 +143,11 @@ function AgreeBox({ error }: { error?: string }) {
           className="mt-0.5 h-6 w-6 shrink-0 accent-primary"
         />
         <label htmlFor="agree" className="text-[0.9375rem] leading-6">
-          I’m 16 or over, and I’ve read the{" "}
+          I’m 16 or over, I agree to the{" "}
+          <Link href={"/terms" as Route} target="_blank" rel="noopener" className="font-medium text-primary">
+            <span className="o-link o-link--on">terms and forum rules</span>
+          </Link>
+          , and I’ve read the{" "}
           <Link href={"/privacy" as Route} target="_blank" rel="noopener" className="font-medium text-primary">
             <span className="o-link o-link--on">privacy notice</span>
           </Link>
