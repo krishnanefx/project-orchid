@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useApp } from "@/lib/app-context";
 import { deleteMyAccountAction, getMyNeedsAction, saveMyNeedsAction, updateProfileAction } from "@/lib/actions";
 import { PRIVACY_VERSION } from "@/lib/auth-copy";
+import { LIMITS } from "@/lib/limits";
 import { Empty, HomeHeader, Section, dateLabel } from "@/components/views/home/shared";
 
 // Settings: your details, your dietary and accessibility needs (kept only with your consent,
@@ -80,12 +81,12 @@ function DetailsForm({ signedIn, onSaved, announce }: { signedIn: boolean; onSav
       <form className="app-form app-form--boxless" onSubmit={save} noValidate>
         <div className="app-field">
           <label htmlFor="set-name">Name</label>
-          <input id="set-name" className="app-input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" aria-invalid={!!error && !name.trim()} />
+          <input id="set-name" className="app-input" value={name} maxLength={LIMITS.name} onChange={(e) => setName(e.target.value)} autoComplete="name" aria-invalid={!!error && !name.trim()} />
         </div>
         <div className="app-form-row">
           <div className="app-field">
             <label htmlFor="set-course">Course</label>
-            <input id="set-course" className="app-input" value={course} onChange={(e) => setCourse(e.target.value)} />
+            <input id="set-course" className="app-input" value={course} maxLength={LIMITS.course} onChange={(e) => setCourse(e.target.value)} />
           </div>
           <div className="app-field">
             <label htmlFor="set-year">Year of study</label>

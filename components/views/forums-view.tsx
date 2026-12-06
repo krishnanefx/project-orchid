@@ -11,6 +11,7 @@ import {
 } from "@/lib/actions";
 import { PageHeader, Thread } from "@/components/ui/primitives";
 import type { ForumReply, ForumThread } from "@/lib/types";
+import { LIMITS } from "@/lib/limits";
 
 function timeAgo(iso: string) {
   const diff = Date.now() - new Date(iso).getTime();
@@ -119,6 +120,7 @@ function ThreadDetail({
         <h3 style={{ fontSize: 13, fontWeight: 700, color: "var(--on-surface)", marginBottom: 10 }}>Reply</h3>
         <textarea
           value={draftBody}
+          maxLength={LIMITS.postBody}
           onChange={(e) => setDraftBody(e.target.value)}
           placeholder="Share your thoughts…"
           rows={3}
@@ -355,6 +357,7 @@ export function ForumsView() {
               <input
                 id="thread-title"
                 value={draftTitle}
+                maxLength={LIMITS.threadTitle}
                 onChange={(e) => setDraftTitle(e.target.value)}
                 placeholder="Ask about airport pickup groups"
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) publishThread(); }}
@@ -363,6 +366,7 @@ export function ForumsView() {
               <textarea
                 id="thread-body"
                 value={draftBody}
+                maxLength={LIMITS.postBody}
                 onChange={(e) => setDraftBody(e.target.value)}
                 placeholder="Share more context…"
                 rows={3}

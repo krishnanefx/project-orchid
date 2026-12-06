@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase-server";
+import { isReceiptPathFor } from "@/lib/receipts";
 import type {
   AuditLog,
   BudgetCategory,
@@ -963,27 +964,21 @@ export async function checkInAction(rsvpId: string, eventId: string): Promise<vo
 
 // ── Receipt upload ────────────────────────────────────────────────────────────
 
-export async function uploadReceiptAction(formData: FormData): Promise<string> {
+/** Attaches a receipt the browser has already uploaded to storage (see lib/receipts.ts) to the
+ *  signed-in person's own claim, while it's still 'submitted'. */
+export async function attachReceiptAction(claimId: string, path: string, receiptName: string): Promise<void> {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error("Not authenticated");
+  const userId = await requireUserId(supabase);
+  if (!isReceiptPathFor(path, userId, claimId)) throw new Error("That receipt doesn't belong to this claim.");
 
-  const file = formData.get("file") as File;
-  const claimId = formData.get("claimId") as string;
-  if (!file || file.size === 0) throw new Error("No file provided");
-
-  const ext = file.name.split(".").pop() ?? "bin";
-  const path = `${user.id}/${claimId ?? Date.now()}.${ext}`;
-
-  const { error } = await supabase.storage.from("receipts").upload(path, file, { upsert: true });
+  const { data, error } = await supabase
+    .from("reimbursement_claims")
+    .update({ receipt_path: path, receipt_name: receiptName.slice(0, 200) })
+    .eq("id", claimId)
+    .eq("claimant_id", userId)
+    .select("id");
   if (error) throw new Error(error.message);
-
-  // Store path on the claim
-  if (claimId) {
-    await supabase.from("reimbursement_claims").update({ receipt_path: path, receipt_name: file.name }).eq("id", claimId);
-  }
-
-  return path;
+  requireChanged(data, "Claim not found.");
 }
 
 export async function getReceiptUrlAction(path: string): Promise<string> {
