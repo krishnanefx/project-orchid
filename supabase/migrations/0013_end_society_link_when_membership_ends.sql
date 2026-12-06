@@ -54,3 +54,31 @@ drop trigger if exists memberships_end_society_link on public.memberships;
 create trigger memberships_end_society_link
   after update of status or delete on public.memberships
   for each row execute function public.memberships_end_society_link();
+
+-- Forum threads: once posted, only moderators (UKSSC staff, or the admin of the board's society)
+-- change a thread. The app never edits threads, and the hand-made rule "threads moderate scoped"
+-- let an author move their own thread onto a members-only board they couldn't post to.
+drop policy if exists "threads moderate scoped" on public.forum_threads;
+drop policy if exists "forum_threads_update_moderators" on public.forum_threads;
+create policy "forum_threads_update_moderators" on public.forum_threads
+  for update to authenticated
+  using (
+    public.current_profile_role() in ('super_admin', 'ukssc_staff')
+    or exists (
+      select 1 from public.forum_boards b
+      where b.id = board_id
+        and b.society_id is not null
+        and public.current_profile_role() = 'society_admin'
+        and b.society_id = public.current_profile_society_id()
+    )
+  )
+  with check (
+    public.current_profile_role() in ('super_admin', 'ukssc_staff')
+    or exists (
+      select 1 from public.forum_boards b
+      where b.id = board_id
+        and b.society_id is not null
+        and public.current_profile_role() = 'society_admin'
+        and b.society_id = public.current_profile_society_id()
+    )
+  );
