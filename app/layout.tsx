@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { DM_Sans } from "next/font/google";
+import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { siteUrl, shareImage } from "@/lib/site-metadata";
 
@@ -44,7 +45,10 @@ export const viewport: Viewport = {
   themeColor: "#fcf7f8"
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // Reading the request makes every page render per request, so each gets the fresh script nonce
+  // that middleware.ts puts in the Content-Security-Policy (Next.js adds it to its own scripts).
+  await headers();
   return (
     <html lang="en-GB" className={dmSans.variable}>
       <body>{children}</body>

@@ -82,6 +82,7 @@ Run migrations in order against your Supabase project via **Dashboard → SQL Ed
 | `0010_remove_loose_hand_made_policies.sql` | Drops looser policies that were added by hand in the SQL editor and undid 0009 |
 | `0011_launch_rules.sql` | Sign-up email rule; `profile_needs` with consent; tighter profile reads; `author_name()`; `delete_my_account()` |
 | `0012_partner_societies.sql` | Loads the UKSSC partner societies and removes test societies and events (read its preview first) |
+| `0013_end_society_link_when_membership_ends.sql` | When a membership ends, the person is unlinked from that society (a society admin becomes a student), so the old committee stops seeing them |
 
 ### Auth settings (Supabase dashboard)
 
@@ -90,7 +91,12 @@ These live in Supabase, not in the code:
 - **URL configuration:** Site URL `https://project-orchid.vercel.app`; redirect URLs `https://project-orchid.vercel.app/**` and `http://localhost:3000/**`.
 - **Email:** confirmation required; minimum password length 8; custom SMTP (Google Workspace, `smtp.gmail.com`, port 465, an app password).
 - **Email templates:** links point to `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=…` (`email`, `recovery`, `email_change`, `magiclink`). That page verifies only when the button is pressed, so university mail scanners can't use up the link.
+- **Secure password change:** on. Changing a password more than a day after logging in needs a 6-digit code from email; `/reset-password` asks for it.
 - **Attack protection:** CAPTCHA on, Turnstile, with the widget's secret key. With it on, every sign-up, log-in and reset needs a Turnstile token, so the site key must be set in the deployment.
+
+### Content-Security-Policy
+
+`middleware.ts` sends a strict CSP with a fresh nonce on every page: scripts run only with the nonce (or when loaded by one that has it), connections go only to this site, Supabase and Cloudflare Turnstile, and the site can't be framed. Because of the nonce, every page renders per request (the root layout reads headers).
 
 ### Keeping the free project awake
 
