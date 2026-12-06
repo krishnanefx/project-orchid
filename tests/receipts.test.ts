@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { RECEIPT_MAX_BYTES, isReceiptPathFor, receiptKind, receiptPath, receiptProblem } from "@/lib/receipts";
+import { RECEIPT_MAX_BYTES, canCompress, compressedName, formatSize, isHeic, isReceiptPathFor, receiptKind, receiptPath, receiptProblem } from "@/lib/receipts";
 
 const user = "11111111-2222-3333-4444-555555555555";
 const claim = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
@@ -43,5 +43,34 @@ describe("isReceiptPathFor", () => {
     expect(isReceiptPathFor(`${user}/../${other}/${claim}-1.png`, user, claim)).toBe(false);
     expect(isReceiptPathFor(`${user}/${claim}-1.html`, user, claim)).toBe(false);
     expect(isReceiptPathFor(`${user}/${claim}-1.png/extra`, user, claim)).toBe(false);
+  });
+});
+
+describe("compressing photos", () => {
+  it("offers it for photos, not PDFs", () => {
+    expect(canCompress({ name: "IMG_1.PNG" })).toBe(true);
+    expect(canCompress({ name: "IMG_1.heic" })).toBe(true);
+    expect(canCompress({ name: "invoice.pdf" })).toBe(false);
+    expect(canCompress({ name: "notes.txt" })).toBe(false);
+  });
+
+  it("names the copy .jpg", () => {
+    expect(compressedName("IMG_0042.PNG")).toBe("IMG_0042.jpg");
+    expect(compressedName("my.receipt.heic")).toBe("my.receipt.jpg");
+    expect(compressedName("receipt")).toBe("receipt.jpg");
+  });
+
+  it("says sizes the way people do", () => {
+    expect(formatSize(850 * 1024)).toBe("850 KB");
+    expect(formatSize(100)).toBe("1 KB");
+    expect(formatSize(14.24 * 1024 * 1024)).toBe("14.2 MB");
+  });
+});
+
+describe("isHeic", () => {
+  it("spots iPhone photos only", () => {
+    expect(isHeic({ name: "IMG_0042.HEIC" })).toBe(true);
+    expect(isHeic({ name: "IMG_0042.heif" })).toBe(true);
+    expect(isHeic({ name: "IMG_0042.jpg" })).toBe(false);
   });
 });

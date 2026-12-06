@@ -5,7 +5,8 @@ import { useState } from "react";
 import { z } from "zod";
 import { useApp } from "@/lib/app-context";
 import { attachReceiptAction, reviewClaimAction, submitClaimAction } from "@/lib/actions";
-import { RECEIPT_ACCEPT, receiptKind, receiptPath, receiptProblem } from "@/lib/receipts";
+import { RECEIPT_ACCEPT, RECEIPT_MAX_BYTES, RECEIPT_SUGGEST_COMPRESS_BYTES, canCompress, formatSize, isHeic, receiptKind, receiptPath, receiptProblem } from "@/lib/receipts";
+import { compressImage, toJpgCopy } from "@/lib/compress-image";
 import { createClient } from "@/lib/supabase";
 import type { BudgetCategory, ClaimStatus, ReimbursementClaim } from "@/lib/types";
 import { downloadCsv } from "@/lib/utils";
@@ -155,6 +156,10 @@ export function ClaimsView() {
   const [amount, setAmount] = useState("");
   const [budgetCategory, setBudgetCategory] = useState<BudgetCategory>("events");
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  // A photo that's too big, or that could be smaller, and can be compressed here
+  const [compressible, setCompressible] = useState<File | null>(null);
+  const [compressing, setCompressing] = useState(false);
+  const [receiptNote, setReceiptNote] = useState<string | null>(null);
   const [formErrors, setFormErrors] = useState<{ purpose?: string; amount?: string; receipt?: string }>({});
   const [submitting, setSubmitting] = useState(false);
 
@@ -171,10 +176,54 @@ export function ClaimsView() {
     await attachReceiptAction(claimId, path, file.name);
   }
 
-  function chooseReceipt(file: File | null) {
-    const problem = file ? receiptProblem(file) : null;
+  async function chooseReceipt(picked: File | null) {
+    setReceiptNote(null);
+    let file = picked;
+    // iPhone photos become JPGs, so finance can open them on any computer. If this browser can't
+    // read HEIC, the original goes as it is.
+    if (file && isHeic(file) && file.size > 0) {
+      setReceiptNote("Getting your photo ready…");
+      setCompressing(true);
+      try {
+        file = await toJpgCopy(file, RECEIPT_MAX_BYTES);
+      } catch {
+        // keep the HEIC
+      } finally {
+        setCompressing(false);
+      }
+    }
+    setReceiptNote(file && picked && file !== picked ? "Changed from an iPhone photo (HEIC) to a JPG, so it opens on any computer." : null);
+    const tooBig = !!file && file.size > RECEIPT_MAX_BYTES && canCompress(file);
+    const problem = !file
+      ? null
+      : tooBig
+        ? `This photo is ${formatSize(file.size)}, and receipts can be up to 10 MB. Compress it here, or choose a smaller file.`
+        : receiptProblem(file);
     setFormErrors((errors) => ({ ...errors, receipt: problem ?? undefined }));
     setReceiptFile(problem ? null : file);
+    setCompressible(file && canCompress(file) && (tooBig || (!problem && file.size > RECEIPT_SUGGEST_COMPRESS_BYTES)) ? file : null);
+  }
+
+  async function compressReceipt() {
+    if (!compressible) return;
+    const original = compressible;
+    setCompressing(true);
+    try {
+      const smaller = await compressImage(original, RECEIPT_MAX_BYTES);
+      if (smaller.size >= original.size) {
+        setReceiptNote("That photo is already as small as it goes.");
+      } else {
+        setReceiptFile(smaller);
+        setReceiptNote(`Compressed from ${formatSize(original.size)} to ${formatSize(smaller.size)}.`);
+        announce(`Receipt compressed to ${formatSize(smaller.size)}.`);
+      }
+      setFormErrors((errors) => ({ ...errors, receipt: undefined }));
+      setCompressible(null);
+    } catch {
+      setFormErrors((errors) => ({ ...errors, receipt: "This photo can’t be compressed in this browser. Save it as a JPG and choose it again." }));
+    } finally {
+      setCompressing(false);
+    }
   }
 
   async function submitClaim() {
@@ -218,6 +267,8 @@ export function ClaimsView() {
     setPurpose("");
     setAmount("");
     setReceiptFile(null);
+    setCompressible(null);
+    setReceiptNote(null);
     announce("Submitting claim…");
 
     try {
@@ -373,14 +424,24 @@ export function ClaimsView() {
                 {formErrors.receipt && <span id="err-receipt" className="field-error">{formErrors.receipt}</span>}
                 {receiptFile && (
                   <span style={{ fontSize: 11, color: "var(--primary)", marginTop: 4, display: "block" }}>
-                    <CheckCircle size={12} style={{ display: "inline", verticalAlign: "middle" }} /> {receiptFile.name}
+                    <CheckCircle size={12} style={{ display: "inline", verticalAlign: "middle" }} /> {receiptFile.name} ({formatSize(receiptFile.size)})
                   </span>
                 )}
+                {receiptNote && <span role="status" style={{ fontSize: 11, color: "var(--muted)", marginTop: 4, display: "block" }}>{receiptNote}</span>}
               </label>
+              {compressible && (
+                <button type="button" className="stitch-secondary-muted" onClick={compressReceipt} disabled={compressing} style={{ alignSelf: "flex-start" }}>
+                  {compressing
+                    ? "Compressing…"
+                    : compressible.size > RECEIPT_MAX_BYTES
+                      ? "Compress it here"
+                      : `Make it smaller (${formatSize(compressible.size)} now)`}
+                </button>
+              )}
               <button
                 className="stitch-secondary full"
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || compressing}
               >
                 <FileArrowUp size={16} />
                 {submitting ? "Submitting…" : "Submit Claim"}
