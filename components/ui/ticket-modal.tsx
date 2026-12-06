@@ -8,7 +8,7 @@ import type { OrchidEvent } from "@/lib/types";
 function useQrDataUrl(data: string): string | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    QRCode.toDataURL(data, { width: 160, margin: 1, color: { dark: "#6b21a8", light: "#faf7fb" } })
+    QRCode.toDataURL(data, { width: 160, margin: 1, color: { dark: "#3f0f3a", light: "#ffffff" } })
       .then(setUrl)
       .catch(() => setUrl(null));
   }, [data]);
@@ -31,7 +31,7 @@ export function TicketModal({ event, userId, onClose }: { event: OrchidEvent; us
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div style={{
-        background: "var(--surface-bright, #fff)",
+        background: "var(--surface-bright)",
         borderRadius: 20,
         width: "100%",
         maxWidth: 360,
@@ -65,15 +65,15 @@ export function TicketModal({ event, userId, onClose }: { event: OrchidEvent; us
         </div>
 
         {/* Tear line */}
-        <div style={{ display: "flex", alignItems: "center", height: 20, background: "var(--surface-container, #faf7fb)", position: "relative", overflow: "hidden" }}>
-          <div style={{ position: "absolute", left: -10, width: 20, height: 20, borderRadius: "50%", background: "var(--background, #f5f0f8)" }} />
-          <div style={{ flex: 1, margin: "0 20px", borderTop: "2px dashed var(--outline-variant, rgba(208,194,213,0.5))" }} />
-          <div style={{ position: "absolute", right: -10, width: 20, height: 20, borderRadius: "50%", background: "var(--background, #f5f0f8)" }} />
+        <div style={{ display: "flex", alignItems: "center", height: 20, background: "var(--surface-container)", position: "relative", overflow: "hidden" }}>
+          <div style={{ position: "absolute", left: -10, width: 20, height: 20, borderRadius: "50%", background: "var(--background)" }} />
+          <div style={{ flex: 1, margin: "0 20px", borderTop: "2px dashed var(--outline-variant)" }} />
+          <div style={{ position: "absolute", right: -10, width: 20, height: 20, borderRadius: "50%", background: "var(--background)" }} />
         </div>
 
         {/* QR section */}
-        <div style={{ padding: "20px", background: "var(--surface-container, #faf7fb)", display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
-          <div style={{ background: "#faf7fb", padding: 10, borderRadius: 12, border: "1.5px solid var(--outline-variant, rgba(208,194,213,0.4))" }}>
+        <div style={{ padding: "20px", background: "var(--surface-container)", display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
+          <div style={{ background: "#ffffff", padding: 10, borderRadius: 12, border: "1.5px solid var(--outline-variant)" }}>
             {qrDataUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={qrDataUrl} alt="Check-in QR code" width={140} height={140} style={{ display: "block", borderRadius: 4 }} />

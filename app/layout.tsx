@@ -1,49 +1,52 @@
-import type { Metadata } from "next";
-import { Plus_Jakarta_Sans, Inter } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { DM_Sans } from "next/font/google";
 import type { ReactNode } from "react";
+import { siteUrl, shareImage } from "@/lib/site-metadata";
 
-const plusJakartaSans = Plus_Jakarta_Sans({
+// DM Sans, the UKSSC website's typeface. Variable weight and optical size.
+const dmSans = DM_Sans({
   subsets: ["latin"],
-  weight: ["400", "600", "700", "800"],
-  variable: "--font-plus-jakarta-sans"
+  axes: ["opsz"],
+  variable: "--font-dm-sans"
 });
 
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-inter"
-});
+const description = "Find your university’s Singapore society, see what’s on and RSVP. From the UKSSC.";
 
 export const metadata: Metadata = {
-  title: "Project Orchid | Your Singaporean Student Hub in the UK",
-  description: "A UKSSC-operated platform connecting Singaporean student societies across the UK. Find your society, join events, and stay connected.",
-  icons: { icon: "/favicon.svg" },
+  metadataBase: new URL(siteUrl),
+  title: "Orchid | UKSSC",
+  description,
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon-192.png", type: "image/png", sizes: "192x192" }
+    ],
+    apple: "/apple-touch-icon.png"
+  },
+  // Layout-level tags apply to every page, so no per-page url or canonical here.
   openGraph: {
-    title: "Project Orchid | Your Singaporean Student Hub in the UK",
-    description: "A UKSSC-operated platform connecting Singaporean student societies across the UK.",
-    url: "https://project-orchid.vercel.app",
-    siteName: "Project Orchid",
-    images: [{ url: "https://project-orchid.vercel.app/media/summit.jpg", width: 1200, height: 630, alt: "Project Orchid" }],
+    title: "Orchid | UKSSC",
+    description,
+    siteName: "Orchid",
     locale: "en_GB",
-    type: "website"
+    type: "website",
+    images: [shareImage]
   },
   twitter: {
     card: "summary_large_image",
-    title: "Project Orchid | Your Singaporean Student Hub in the UK",
-    description: "A UKSSC-operated platform connecting Singaporean student societies across the UK.",
-    images: ["https://project-orchid.vercel.app/media/summit.jpg"]
+    title: "Orchid | UKSSC",
+    description,
+    images: [shareImage.url]
   }
+};
+
+export const viewport: Viewport = {
+  themeColor: "#fcf7f8"
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${plusJakartaSans.variable} ${inter.variable}`}>
-      <head>
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
-        />
-      </head>
+    <html lang="en-GB" className={dmSans.variable}>
       <body>{children}</body>
     </html>
   );

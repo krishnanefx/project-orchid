@@ -62,7 +62,7 @@ function ResourceCard({ resource, bookmarked, onToggleBookmark }: { resource: Re
             lineHeight: 1.7,
             marginBottom: 14,
             paddingTop: 12,
-            borderTop: "1px solid rgba(208,194,213,0.3)",
+            borderTop: "1px solid var(--line)",
             whiteSpace: "pre-wrap",
           }}
         >
@@ -169,11 +169,11 @@ export function ResourcesView() {
               style={{
                 width: "100%",
                 padding: "8px 12px 8px 30px",
-                border: "1.5px solid var(--outline-variant, rgba(208,194,213,0.5))",
+                border: "1.5px solid var(--outline-variant)",
                 borderRadius: 8,
                 fontSize: 13,
                 color: "var(--on-surface)",
-                background: "var(--surface-bright, #fff)",
+                background: "var(--surface-bright)",
                 outline: "none",
                 boxSizing: "border-box",
               }}

@@ -53,11 +53,11 @@ export function SocietyDirectory() {
             style={{
               width: "100%",
               padding: "9px 12px 9px 30px",
-              border: "1.5px solid var(--outline-variant, rgba(208,194,213,0.5))",
+              border: "1.5px solid var(--outline-variant)",
               borderRadius: 8,
               fontSize: 13,
               color: "var(--on-surface)",
-              background: "var(--surface-bright, #fff)",
+              background: "var(--surface-bright)",
               outline: "none",
               boxSizing: "border-box",
             }}

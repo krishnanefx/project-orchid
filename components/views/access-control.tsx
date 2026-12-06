@@ -38,7 +38,7 @@ function Toggle({
         borderRadius: 999,
         border: "none",
         padding: 2,
-        background: locked ? "var(--outline-variant, rgba(208,194,213,0.4))" : checked ? "var(--primary)" : "var(--outline-variant, rgba(208,194,213,0.6))",
+        background: locked ? "var(--outline-variant)" : checked ? "var(--primary)" : "var(--outline-variant)",
         cursor: locked ? "not-allowed" : "pointer",
         display: "flex",
         alignItems: "center",
@@ -178,7 +178,7 @@ export function AccessControl() {
 
             return (
               <div key={group} className="stitch-card" style={{ padding: 0, marginBottom: 16, overflow: "hidden" }}>
-                <div style={{ padding: "12px 20px", borderBottom: "1px solid var(--outline-variant, rgba(208,194,213,0.3))", background: "var(--surface-container, #faf7fb)" }}>
+                <div style={{ padding: "12px 20px", borderBottom: "1px solid var(--outline-variant)", background: "var(--surface-container)" }}>
                   <h4 style={{ fontFamily: "Plus Jakarta Sans, sans-serif", fontWeight: 700, fontSize: 12, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--muted)", margin: 0 }}>
                     {group}
                   </h4>
@@ -195,7 +195,7 @@ export function AccessControl() {
                           alignItems: "center",
                           gap: 16,
                           padding: "14px 20px",
-                          borderBottom: i < features.length - 1 ? "1px solid var(--outline-variant, rgba(208,194,213,0.2))" : "none"
+                          borderBottom: i < features.length - 1 ? "1px solid var(--outline-variant)" : "none"
                         }}
                       >
                         <div style={{ flex: 1 }}>
@@ -224,7 +224,7 @@ export function AccessControl() {
             );
           })}
 
-          <div style={{ display: "flex", alignItems: "flex-start", gap: 8, padding: "12px 14px", borderRadius: 10, background: "var(--surface-container, #faf7fb)", border: "1px solid var(--outline-variant, rgba(208,194,213,0.3))" }}>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 8, padding: "12px 14px", borderRadius: 10, background: "var(--surface-container)", border: "1px solid var(--outline-variant)" }}>
             <Info size={15} style={{ color: "var(--muted)", flexShrink: 0, marginTop: 1 }} />
             <p style={{ fontSize: 12, color: "var(--muted)", margin: 0, lineHeight: 1.5 }}>
               Turning off a navigation item hides it from the sidebar. Users currently on that view are redirected to the dashboard. Changes are stored in session state; Supabase persistence comes with the data layer rollout.

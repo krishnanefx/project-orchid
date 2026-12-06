@@ -11,3 +11,7 @@ pnpm-debug.log*
 *.tsbuildinfo
 .tmp-*
 .vercel
+
+# macOS Finder files, and a stray old worktree copy
+.DS_Store
+.claire/

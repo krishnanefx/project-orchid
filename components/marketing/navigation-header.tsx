@@ -1,84 +1,82 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import Image from "next/image";
+import type { Route } from "next";
 
-const NAV_LINKS = [
-  { href: "#students", label: "Students" },
-  { href: "#societies", label: "Societies" },
-  { href: "#about", label: "About" },
+const links = [
+  { href: "/#societies", label: "Societies" },
+  { href: "/leaders", label: "For committees" },
+  { href: "/#questions", label: "Questions" },
+  { href: "/#ukssc", label: "UKSSC" },
 ];
 
-export function NavigationHeader() {
+/**
+ * The site nav. `hideJoinWhileHeroAction`: on phones, hide Join while the hero's own Join button is
+ * on screen. `quietJoin`: an outlined Join, for pages whose own form has the one filled button.
+ */
+export function NavigationHeader({ hideJoinWhileHeroAction = false, quietJoin = false }: { hideJoinWhileHeroAction?: boolean; quietJoin?: boolean }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
+  const pathname = usePathname();
+  const [heroActionVisible, setHeroActionVisible] = useState(hideJoinWhileHeroAction);
+  useEffect(() => {
+    if (!hideJoinWhileHeroAction) return;
+    const target = document.querySelector("[data-hero-action]");
+    if (!target) { setHeroActionVisible(false); return; }
+    const io = new IntersectionObserver(([entry]) => setHeroActionVisible(entry.isIntersecting), { rootMargin: "-64px 0px 0px 0px" });
+    io.observe(target);
+    return () => io.disconnect();
+  }, [hideJoinWhileHeroAction]);
 
   return (
-    <header className="fixed top-0 w-full z-50 bg-surface/90 backdrop-blur-md shadow-sm">
-      <div className="flex justify-between items-center max-w-container-max mx-auto px-gutter py-4">
-        <div className="font-display text-h2 font-bold text-primary">Project Orchid</div>
+    <header className="sticky top-0 z-50 bg-background border-b border-outline-variant">
+      <div className="flex items-center gap-3 sm:gap-6 max-w-container-max mx-auto px-gutter h-16">
+        <Link href={"/" as Route} className="flex items-center gap-3 mr-auto min-h-11" aria-label="Orchid home">
+          <Image src="/media/ukssc/ukssc-crest.png" alt="" width={30} height={28} className="h-7 w-auto" />
+          <span className="font-display text-[1.25rem] font-semibold tracking-[-0.03em] text-primary">Orchid</span>
+        </Link>
 
-        <div className="hidden md:flex items-center gap-8">
-          {NAV_LINKS.map(({ href, label }) => (
-            <a
-              key={href}
-              href={href}
-              className="text-on-surface-variant font-label hover:text-primary transition-colors duration-200"
-            >
+        <nav aria-label="Main" className="hidden lg:flex items-center gap-7">
+          {links.map(({ href, label }) => (
+            <a key={href} href={href} aria-current={href === pathname ? "page" : undefined} className={`o-link inline-flex items-center min-h-11 text-on-surface ${href === pathname ? "o-link--on font-medium text-primary" : ""}`}>
               {label}
             </a>
           ))}
-        </div>
+        </nav>
 
-        <div className="flex items-center gap-2">
-          <Link
-            href="/login"
-            className="px-6 py-2 rounded-full bg-primary text-on-primary font-label hover:bg-primary-container hover:text-on-primary transition-colors duration-150 shadow-md active:scale-95"
-          >
-            Login
+        <div className="flex items-center gap-3 sm:gap-4">
+          <Link href="/login" aria-current={pathname === "/login" ? "page" : undefined} className={`o-link hidden sm:inline-flex items-center min-h-11 ${pathname === "/login" ? "o-link--on font-medium text-primary" : "text-on-surface"}`}>
+            Log in
           </Link>
+          {/* No Join button on the Join page itself */}
+          {pathname !== "/register" && (
+            <Link href="/register" className={`o-button ${quietJoin ? "o-button--line" : "o-button--solid"} whitespace-nowrap ${heroActionVisible ? "max-sm:hidden" : ""}`}>
+              Join Orchid
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
             aria-controls="mobile-nav"
-            aria-label={open ? "Close menu" : "Open menu"}
-            className="md:hidden p-2 rounded-lg text-on-surface hover:bg-surface-container transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary outline-none"
+            className="lg:hidden min-h-11 font-medium text-on-surface"
           >
-            <span className="material-symbols-outlined" aria-hidden="true">
-              {open ? "close" : "menu"}
-            </span>
+            {open ? "Close" : "Menu"}
           </button>
         </div>
       </div>
 
       {open && (
-        <div id="mobile-nav" className="md:hidden border-t border-outline-variant/50">
-          <nav aria-label="Mobile navigation" className="flex flex-col px-gutter py-3 gap-0.5">
-            {NAV_LINKS.map(({ href, label }) => (
-              <a
-                key={href}
-                href={href}
-                onClick={close}
-                className="px-4 py-3.5 rounded-xl font-label text-on-surface hover:bg-surface-container transition-colors duration-150"
-              >
-                {label}
-              </a>
-            ))}
-            <div className="mt-3 pt-3 border-t border-outline-variant/50">
-              <Link
-                href="/login"
-                onClick={close}
-                className="flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-primary text-on-primary font-label font-bold hover:bg-primary-container hover:text-on-primary transition-colors duration-150"
-              >
-                Login to Dashboard
-                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                  arrow_forward
-                </span>
-              </Link>
-            </div>
-          </nav>
-        </div>
+        <nav id="mobile-nav" aria-label="Main" className="lg:hidden fixed inset-x-0 top-16 bottom-0 bg-background px-gutter py-4">
+          {[...links, { href: "/login", label: "Log in" }].map(({ href, label }) => (
+            <a key={href} href={href} onClick={close} className="flex items-center min-h-14 border-b border-outline-variant text-[1.25rem] text-on-surface">
+              {label}
+            </a>
+          ))}
+        </nav>
       )}
     </header>
   );

@@ -2,34 +2,101 @@
 @tailwind components;
 @tailwind utilities;
 
-html {
-  scroll-behavior: smooth;
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
 }
 
-.material-symbols-outlined {
-  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
-  display: inline-block;
-  line-height: 1;
-  text-transform: none;
-  letter-spacing: normal;
-  word-wrap: normal;
+/* ── Orchid marketing pages: one system for links, buttons, sections and motion ─────────
+   Every page: the hero enters once, links draw their underline, buttons step and press,
+   linked cards lift 2px. Pages marked data-moments add their dealt moments on top. */
+
+.o-link {
+  text-decoration: none;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0% 1.5px;
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  transition: background-size 0.25s ease, color 0.2s ease;
+}
+.o-link:hover,
+.o-link:focus-visible { background-size: 100% 1.5px; color: #7d2a73; }
+.o-link--on { background-size: 100% 1.5px; }
+
+.o-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 1.15rem;
+  border-radius: 10px;
+  font-weight: 500;
   white-space: nowrap;
-  direction: ltr;
+  transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+.o-button--solid { background: #7d2a73; color: #fff; }
+.o-button--solid:hover { background: #5e1f56; transform: translateY(-1px); box-shadow: 0 4px 0 #3f0f3a; }
+.o-button--line { border: 1.5px solid #7d2a73; color: #7d2a73; }
+.o-button--line:hover { background: #f3dcec; transform: translateY(-1px); }
+.o-button:active { transform: translateY(1px); box-shadow: none; }
+
+.o-card { transition: transform 0.2s ease, box-shadow 0.2s ease; }
+a.o-card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(63, 15, 58, 0.1); }
+
+/* Sections are as tall as what they hold, with one even gap between them (each section's own
+   padding). No section is stretched to fill the screen: on a tall window that only adds empty
+   space under the content. .o-screen and .o-close stay as hooks for the pages. */
+.o-close { display: flex; flex-direction: column; }
+
+/* 5 + 6. The hero. From 1024px: words left, photo right, both from the top, as tall as the photo.
+   Below 1024px it is exactly the first screen: the words, then the photo fills what is left and
+   ends inside it; when too little is left (a short phone), the photo steps aside. */
+.o-hero { display: flex; flex-direction: column; min-height: calc(100svh - 4rem); }
+.o-hero-grid { flex: 1 1 auto; display: flex; flex-direction: column; gap: 1.5rem; }
+.o-hero-photo { position: relative; flex: 1 1 0; min-height: 0; container-type: size; }
+.o-hero-photo img { border-radius: 18px; }
+@container (max-height: 9.5rem) { .o-hero-photo img { display: none; } }
+@media (min-width: 1024px) {
+  .o-hero { min-height: 0; }
+  .o-hero-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2.5rem; align-items: start; }
+  .o-hero-photo { flex: none; container-type: normal; aspect-ratio: 4 / 5; max-height: calc(100svh - 4rem - 6rem); }
 }
 
-.orchid-gradient {
-  background: linear-gradient(135deg, rgba(130, 49, 194, 0.05) 0%, rgba(44, 105, 78, 0.05) 100%);
+/* The hero enters once on load */
+@keyframes o-enter { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.o-enter > * { animation: o-enter 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.o-enter > *:nth-child(2) { animation-delay: 0.08s; }
+.o-enter > *:nth-child(3) { animation-delay: 0.16s; }
+.o-enter > *:nth-child(4) { animation-delay: 0.24s; }
+
+/* ── Dealt moments (pages with data-moments) ─────────────────────────────────────────────────────────────────── */
+
+/* Moment 1, the UKSSC statement: words light up as the section is read */
+[data-moments] .o-words.is-live span { color: color-mix(in srgb, currentColor 55%, transparent); transition: color 0.2s linear; }
+[data-moments] .o-words.is-live span.is-lit { color: inherit; }
+
+/* Moment 2, claims: a pulse runs along the four steps as the section scrolls */
+.o-steps-line { position: relative; height: 3px; background: rgba(125, 42, 115, 0.2); }
+.o-steps-line i { position: absolute; inset: 0 auto 0 0; width: calc(var(--p, 1) * 100%); background: #7d2a73; }
+[data-moments] .o-step { opacity: calc(0.35 + 0.65 * var(--on, 1)); transition: opacity 0.3s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  .o-enter > * { animation: none !important; }
+  [data-moments] .o-words span { color: inherit; }
+  [data-moments] .o-step { opacity: 1; }
+  .o-steps-line i { width: 100%; }
+  .o-button, .o-card, .o-link { transition: none; }
 }
 
-.glass-card {
-  background: rgba(255, 247, 253, 0.7);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(130, 49, 194, 0.1);
+/* 8. Society regions: <details> that fold on a phone and stay open from 640px */
+.o-region > summary { list-style: none; cursor: pointer; }
+.o-region > summary::-webkit-details-marker { display: none; }
+.o-region > summary .o-region-sign::before { content: "+"; }
+.o-region[open] > summary .o-region-sign::before { content: "\2212"; }
+@media (min-width: 640px) {
+  .o-region > summary { cursor: default; }
+  .o-region > summary .o-region-sign { display: none; }
 }
 
-.botanical-pattern {
-  background-image:
-    url("data:image/svg+xml,%3Csvg width='100' height='100' viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M50 10c2 0 4 2 4 4s-2 4-4 4-4-2-4-4 2-4 4-4zm0 6c10 0 18 8 18 18s-8 18-18 18-18-8-18-18 8-18 18-18zm0 4c-7.7 0-14 6.3-14 14s6.3 14 14 14 14-6.3 14-14-6.3-14-14-14z' fill='%239D4EDD' fill-opacity='0.05'/%3E%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg width='180' height='180' viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M90 20c5 0 10 5 10 10s-5 10-10 10-10-5-10-10 5-10 10-10zm0 15c15 0 25 10 25 25s-10 25-25 25-25-10-25-25 10-25 25-25z' fill='%239D4EDD' fill-opacity='0.02'/%3E%3C/svg%3E");
-  background-position: 0 0, 90px 90px;
-}
+/* 34. One focus ring for every link and button on the marketing pages; light on the dark band */
+[data-moments] :is(a, button, summary):focus-visible { outline: 2px solid #7d2a73; outline-offset: 3px; border-radius: 6px; }
+[data-moments] .o-on-dark :is(a, button, summary):focus-visible { outline-color: #f3dcec; }

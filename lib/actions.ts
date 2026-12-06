@@ -184,8 +184,6 @@ export async function updateProfileAction(
     fullName?: string;
     course?: string;
     studyYear?: string;
-    dietaryNeeds?: string;
-    accessibilityNeeds?: string;
   }
 ): Promise<void> {
   const supabase = await createClient();
@@ -194,10 +192,66 @@ export async function updateProfileAction(
   if (patch.fullName !== undefined) dbPatch.full_name = patch.fullName;
   if (patch.course !== undefined) dbPatch.course = patch.course;
   if (patch.studyYear !== undefined) dbPatch.study_year = patch.studyYear;
-  if (patch.dietaryNeeds !== undefined) dbPatch.dietary_needs = patch.dietaryNeeds;
-  if (patch.accessibilityNeeds !== undefined) dbPatch.accessibility_needs = patch.accessibilityNeeds;
   const { error } = await supabase.from("profiles").update(dbPatch).eq("id", userId);
   if (error) throw new Error(error.message);
+}
+
+// ── Dietary and accessibility needs ───────────────────────────────────────────
+// Special category data under UK GDPR: kept in profile_needs (0011) only with explicit consent,
+// readable only by the person, UKSSC staff and their own society's admin.
+
+export type MyNeeds = { dietaryNeeds: string; accessibilityNeeds: string; consentedAt?: string };
+
+export async function getMyNeedsAction(): Promise<MyNeeds> {
+  const supabase = await createClient();
+  const userId = await requireUserId(supabase);
+  const { data } = await supabase
+    .from("profile_needs")
+    .select("dietary_needs, accessibility_needs, consented_at")
+    .eq("profile_id", userId)
+    .maybeSingle();
+  const row = data as Record<string, unknown> | null;
+  return {
+    dietaryNeeds: (row?.dietary_needs as string) ?? "",
+    accessibilityNeeds: (row?.accessibility_needs as string) ?? "",
+    consentedAt: (row?.consented_at as string | null) ?? undefined,
+  };
+}
+
+/** Saves the caller's needs. Needs are kept only with consent; clearing both removes the record. */
+export async function saveMyNeedsAction(input: { dietaryNeeds: string; accessibilityNeeds: string; consent: boolean; policyVersion: string }): Promise<void> {
+  const supabase = await createClient();
+  const userId = await requireUserId(supabase);
+  const dietary = input.dietaryNeeds.trim().slice(0, 500);
+  const accessibility = input.accessibilityNeeds.trim().slice(0, 500);
+
+  if (!dietary && !accessibility) {
+    const { error } = await supabase.from("profile_needs").delete().eq("profile_id", userId);
+    if (error) throw new Error(error.message);
+    return;
+  }
+  if (!input.consent) throw new Error("Tick the box to agree before saving your needs.");
+
+  const { error } = await supabase.from("profile_needs").upsert({
+    profile_id: userId,
+    dietary_needs: dietary || null,
+    accessibility_needs: accessibility || null,
+    consented_at: new Date().toISOString(),
+    consent_version: input.policyVersion,
+    updated_at: new Date().toISOString(),
+  });
+  if (error) throw new Error(error.message);
+}
+
+// ── Deleting your own account ─────────────────────────────────────────────────
+
+/** Deletes the signed-in person's account (delete_my_account(), 0011), then signs them out. */
+export async function deleteMyAccountAction(): Promise<void> {
+  const supabase = await createClient();
+  await requireUserId(supabase);
+  const { error } = await supabase.rpc("delete_my_account");
+  if (error) throw new Error(error.message);
+  await supabase.auth.signOut();
 }
 
 // ── Societies ─────────────────────────────────────────────────────────────────
@@ -264,6 +318,7 @@ export async function updateSocietyAction(id: string, patch: Partial<Society>): 
   if (patch.name !== undefined) dbPatch.name = patch.name;
   if (patch.description !== undefined) dbPatch.description = patch.description;
   if (patch.bio !== undefined) dbPatch.bio = patch.bio;
+  if ("foundedYear" in patch) dbPatch.founded_year = patch.foundedYear ?? null;
   if (patch.committee !== undefined) dbPatch.committee = patch.committee;
   if (patch.links !== undefined) dbPatch.links = patch.links;
   if (patch.tags !== undefined) dbPatch.tags = patch.tags;
@@ -291,6 +346,7 @@ export async function createEventAction(input: {
   location: string;
   capacity: number;
   societyIds: string[];
+  description?: string;
 }): Promise<OrchidEvent> {
   const supabase = await createClient();
   const caller = await getCaller(supabase);
@@ -317,7 +373,7 @@ export async function createEventAction(input: {
       rsvps: 0,
       checked_in: 0,
       status: "open",
-      description: "",
+      description: input.description ?? "",
     })
     .select()
     .single();
@@ -336,12 +392,13 @@ export async function createEventAction(input: {
     rsvps: 0,
     checkedIn: 0,
     status: "open",
+    description: (row.description ?? "") as string,
   };
 }
 
 export async function updateEventAction(
   id: string,
-  patch: Partial<Pick<OrchidEvent, "title" | "type" | "startsAt" | "location" | "capacity">>
+  patch: Partial<Pick<OrchidEvent, "title" | "type" | "startsAt" | "location" | "capacity" | "description">>
 ): Promise<void> {
   const supabase = await createClient();
   const dbPatch: Record<string, unknown> = {};
@@ -351,6 +408,7 @@ export async function updateEventAction(
   if (patch.startsAt !== undefined) dbPatch.starts_at = patch.startsAt;
   if (patch.location !== undefined) dbPatch.location = patch.location;
   if (patch.capacity !== undefined) dbPatch.capacity = patch.capacity;
+  if (patch.description !== undefined) dbPatch.description = patch.description;
   if (!Object.keys(dbPatch).length) return;
   await updateManagedEvent(supabase, id, dbPatch);
 }
@@ -734,18 +792,18 @@ export async function getForumRepliesAction(threadId: string): Promise<ForumRepl
   const supabase = await createClient();
   const { data } = await supabase
     .from("forum_replies")
-    .select("id, thread_id, body, author_id, created_at, profiles(full_name)")
+    // author_name() (0011) gives the poster's name without exposing the rest of their profile
+    .select("id, thread_id, body, author_id, created_at, author_name")
     .eq("thread_id", threadId)
     .order("created_at", { ascending: true });
   return (data ?? []).map((row) => {
     const r = row as Record<string, unknown>;
-    const profile = r.profiles as Record<string, unknown> | null;
     return {
       id: r.id as string,
       threadId: r.thread_id as string,
       body: r.body as string,
       authorId: r.author_id as string,
-      authorName: (profile?.full_name as string) ?? "Member",
+      authorName: (r.author_name as string | null) ?? "Member",
       createdAt: r.created_at as string,
     };
   });
@@ -884,8 +942,6 @@ export async function getProfilesAction(limit = 500): Promise<Profile[]> {
       societyId: r.society_id as string | undefined,
       course: r.course as string | undefined,
       year: (r.study_year ?? r.year) as string | undefined,
-      dietaryNeeds: r.dietary_needs as string | undefined,
-      accessibilityNeeds: r.accessibility_needs as string | undefined,
       consentStatus: (r.consent_status ?? "pending") as Profile["consentStatus"],
       verified: (r.verified ?? false) as boolean,
     };
@@ -937,14 +993,4 @@ export async function getReceiptUrlAction(path: string): Promise<string> {
     .createSignedUrl(path, 3600);
   if (error) throw new Error(error.message);
   return data.signedUrl;
-}
-
-// ── Password reset ─────────────────────────────────────────────────────────────
-
-export async function sendPasswordResetAction(email: string): Promise<void> {
-  const supabase = await createClient();
-  const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL ?? ""}/api/auth/callback?next=/dashboard`,
-  });
-  if (error) throw new Error(error.message);
 }

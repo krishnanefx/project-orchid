@@ -93,7 +93,7 @@ export function Metric({ label, value, width }: { label: string; value: string; 
 export function Footer() {
   return (
     <footer className="stitch-footer">
-      <div><strong>Project Orchid</strong><p>© 2024 UKSSC Project Orchid. Built for Singaporeans in the UK.</p></div>
+      <div><strong>Orchid</strong><p>© {new Date().getFullYear()} UKSSC. Orchid is made by students, for students.</p></div>
       <nav>
         <a href="#about">About UKSSC</a>
         <a href="#privacy">Privacy Policy</a>

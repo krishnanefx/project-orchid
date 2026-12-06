@@ -1,11 +1,9 @@
 "use client";
 
-import { Suspense, lazy } from "react";
-import { AppProvider, useApp } from "@/lib/app-context";
+import { Suspense, lazy, useEffect } from "react";
+import { AppProvider, EVENT_RUNNER_ROLES, useApp } from "@/lib/app-context";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Sidebar } from "@/components/layout/sidebar";
-import { TopBar } from "@/components/layout/topbar";
-import { Footer } from "@/components/ui/primitives";
 import type { ForumBoard, OrchidEvent, Profile, ReimbursementClaim, Resource, Society } from "@/lib/types";
 
 const DashboardView = lazy(() => import("@/components/views/dashboard-view").then((m) => ({ default: m.DashboardView })));
@@ -27,50 +25,31 @@ function ViewSkeleton() {
 }
 
 const ROLE_LABELS: Record<string, string> = {
-  student_member: "Student",
-  society_admin: "Society Admin",
-  ukssc_staff: "UKSSC Staff",
-  finance_reviewer: "Finance Reviewer",
-  alumni: "Alumni",
-  sponsor: "Sponsor",
+  student_member: "a student",
+  society_admin: "a society committee",
+  ukssc_staff: "UKSSC staff",
+  finance_reviewer: "UKSSC finance",
+  alumni: "an alum",
+  sponsor: "a sponsor",
 };
 
 function AppShell() {
-  const { view, toast, viewAs, setViewAs, can, currentUser } = useApp();
+  const { view, toast, viewAs, setViewAs, can, canUseClaims, currentUser } = useApp();
   // Roles allowed to reach data-management and access-control sub-views
   const canManageData = currentUser.role === "super_admin" || currentUser.role === "ukssc_staff";
+  const runsEvents = EVENT_RUNNER_ROLES.includes(viewAs ?? currentUser.role);
+  // Screens change without a page load, so start each one at the top, as a new page would
+  useEffect(() => { window.scrollTo(0, 0); }, [view]);
   return (
     <div className="stitch-app">
       <Sidebar />
       <div className="stitch-body">
         {viewAs && (
-          <div role="status" style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 12,
-            padding: "9px 20px",
-            background: "oklch(0.55 0.18 295)",
-            color: "#fff",
-            fontSize: 12,
-            fontWeight: 600,
-            flexShrink: 0,
-          }}>
-            <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ opacity: 0.75 }}>Previewing as</span>
-              <strong>{ROLE_LABELS[viewAs] ?? viewAs}</strong>
-              <span style={{ opacity: 0.6 }}>— nav and features reflect this role</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setViewAs(null)}
-              style={{ background: "rgba(255,255,255,0.2)", border: "none", borderRadius: 6, color: "#fff", fontSize: 11, fontWeight: 700, padding: "4px 12px", cursor: "pointer" }}
-            >
-              Exit preview
-            </button>
+          <div role="status" className="app-preview-bar">
+            <span>You’re previewing Orchid as {ROLE_LABELS[viewAs] ?? viewAs}. The links and home screen are theirs.</span>
+            <button type="button" onClick={() => setViewAs(null)}>Stop previewing</button>
           </div>
         )}
-        <TopBar />
         {toast ? <div className="toast" role="status" aria-live="polite">{toast}</div> : null}
         <ErrorBoundary>
           <Suspense fallback={<ViewSkeleton />}>
@@ -84,19 +63,20 @@ function AppShell() {
             {view === "forums"        && can("nav_forums")        && <ForumsView />}
             {view === "resources"     && can("nav_resources")     && <ResourcesView />}
             {view === "admin"         && can("nav_admin")         && <AdminView />}
-            {view === "claims"        && can("submit_claims")     && <ClaimsView />}
+            {view === "claims"        && canUseClaims             && <ClaimsView />}
             {view === "admin-data"    && canManageData            && <AdminDataView />}
             {view === "settings"      && <SettingsView />}
-            {view === "checkin-admin" && can("nav_admin")         && <CheckinView />}
+            {view === "checkin-admin" && runsEvents               && <CheckinView />}
           </Suspense>
         </ErrorBoundary>
-        <Footer />
       </div>
     </div>
   );
 }
 
 type OrchidAppProps = {
+  /** No database connected: the initial data is sample data. */
+  demo?: boolean;
   initialUser: Profile | null;
   initialSocieties: Society[];
   initialClaims: ReimbursementClaim[];
@@ -107,6 +87,7 @@ type OrchidAppProps = {
 };
 
 export function OrchidApp({
+  demo = false,
   initialUser,
   initialSocieties,
   initialClaims,
@@ -117,6 +98,7 @@ export function OrchidApp({
 }: OrchidAppProps) {
   return (
     <AppProvider
+      demo={demo}
       initialUser={initialUser}
       initialSocieties={initialSocieties}
       initialClaims={initialClaims}

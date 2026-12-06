@@ -1,13 +1,21 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { resolveUniversityByEmail } from "@/lib/data";
+import { sampleProfiles, type SampleRole } from "@/lib/sample-data";
 import type { ClaimStatus, ForumBoard, OrchidEvent, Profile, ReimbursementClaim, Resource, Role, Society } from "@/lib/types";
 import { DEFAULT_PERMISSIONS, type FeatureKey, type PermissionsMatrix } from "@/lib/permissions";
 
 export type View = "dashboard" | "societies" | "society-detail" | "society-admin" | "events" | "forums" | "resources" | "admin" | "admin-data" | "claims" | "access-control" | "settings" | "checkin-admin";
 
 export const ADMIN_ROLES: Role[] = ["super_admin", "ukssc_staff"];
+
+export type SocietyAdminTab = "profile" | "events" | "members";
+
+/** Roles that run events and check people in: staff at any event, a society admin at their own. */
+export const EVENT_RUNNER_ROLES: Role[] = ["super_admin", "ukssc_staff", "society_admin"];
+
+/** Roles that review claims. They can't submit claims, but they must be able to open the queue. */
+export const CLAIM_REVIEWER_ROLES: Role[] = ["finance_reviewer", "ukssc_staff", "super_admin"];
 
 export type ThreadItem = {
   id: string;
@@ -27,6 +35,18 @@ const BLANK_USER: Profile = {
 };
 
 type AppState = {
+  /** True when no database is connected and the app is showing sample data. */
+  demo: boolean;
+  /** Demo mode only: become the sample person for this role. */
+  setDemoRole: (role: SampleRole) => void;
+  /** The tab Manage society opens on; set by openSocietyAdmin. */
+  societyAdminTab: SocietyAdminTab;
+  openSocietyAdmin: (tab: SocietyAdminTab) => void;
+  /** The event the check-in screen is for, and the screen its back link returns to. */
+  checkInEventId: string | null;
+  checkInFrom: View;
+  openCheckIn: (eventId: string, from: View) => void;
+  leaveCheckIn: () => void;
   view: View;
   setView: (view: View) => void;   // raw setter — use navigate() for permission-guarded navigation
   navigate: (view: View) => void;  // guards against unauthorized views before navigating
@@ -61,12 +81,15 @@ type AppState = {
   permissions: PermissionsMatrix;
   setPermission: (role: Role, feature: FeatureKey, value: boolean) => void;
   can: (feature: FeatureKey) => boolean;
+  /** Can open the claims view: anyone who submits claims, plus the reviewers. */
+  canUseClaims: boolean;
 };
 
 const AppContext = createContext<AppState | null>(null);
 
 type AppProviderProps = {
   children: ReactNode;
+  demo?: boolean;
   initialUser: Profile | null;
   initialSocieties: Society[];
   initialClaims: ReimbursementClaim[];
@@ -78,6 +101,7 @@ type AppProviderProps = {
 
 export function AppProvider({
   children,
+  demo = false,
   initialUser,
   initialSocieties,
   initialClaims,
@@ -89,6 +113,9 @@ export function AppProvider({
   const user = initialUser ?? BLANK_USER;
 
   const [view, setView] = useState<View>("dashboard");
+  const [societyAdminTab, setSocietyAdminTab] = useState<SocietyAdminTab>("profile");
+  const [checkInEventId, setCheckInEventId] = useState<string | null>(null);
+  const [checkInFrom, setCheckInFrom] = useState<View>("events");
   const [viewAs, setViewAsState] = useState<Role | null>(null);
   const [currentSocietyId, setCurrentSocietyId] = useState<string | null>(null);
   const [currentUser, setCurrentUserState] = useState<Profile>(user);
@@ -105,11 +132,8 @@ export function AppProvider({
   const [claimStatuses, setClaimStatuses] = useState<Record<string, ClaimStatus>>({});
   const [threads, setThreads] = useState<ThreadItem[]>([]);
 
-  const [toast, setToast] = useState(() => {
-    if (!user.email) return "";
-    const uni = resolveUniversityByEmail(user.email);
-    return uni ? `University email verified: ${user.email} mapped to ${uni.name}.` : "";
-  });
+  // Starts empty: there used to be a "University email verified" message here, but nothing checks the email
+  const [toast, setToast] = useState("");
 
   useEffect(() => {
     if (!toast) return;
@@ -150,12 +174,20 @@ export function AppProvider({
     "admin-data":    "nav_admin",
     "access-control":"nav_admin",
     claims:          "submit_claims",
-    "checkin-admin": "nav_admin",
   };
 
   function guardedSetView(next: View) {
     const feature = VIEW_PERMISSION[next];
     const role = viewAs ?? currentUser.role;
+    if (next === "claims") {
+      setView(claimsAllowed(role) ? "claims" : "dashboard");
+      return;
+    }
+    // Check-in: the screen itself checks that this person runs the event
+    if (next === "checkin-admin") {
+      setView(EVENT_RUNNER_ROLES.includes(role) ? "checkin-admin" : "dashboard");
+      return;
+    }
     if (feature) {
       const allowed = role === "super_admin" || permissions[role]?.[feature] === true;
       // Extra guard: admin-data and access-control are super_admin / ukssc_staff only
@@ -190,10 +222,41 @@ export function AppProvider({
     }));
   }
 
+  function setDemoRole(role: SampleRole) {
+    const profile = sampleProfiles[role];
+    setCurrentUserState(profile);
+    setJoinedSociety(initialSocieties.find((s) => s.id === profile.societyId)?.name ?? "");
+    // The sample RSVPs belong to the sample student; everyone else starts with none
+    setRsvpdEventIds(role === "student_member" ? initialRsvpIds : []);
+    setViewAsState(null);
+    setView("dashboard");
+  }
+
+  function openSocietyAdmin(tab: SocietyAdminTab) {
+    setSocietyAdminTab(tab);
+    guardedSetView("society-admin");
+  }
+
+  function openCheckIn(eventId: string, from: View) {
+    setCheckInEventId(eventId);
+    setCheckInFrom(from);
+    guardedSetView("checkin-admin");
+  }
+
+  function leaveCheckIn() {
+    if (checkInFrom === "society-admin") openSocietyAdmin("events");
+    else guardedSetView(checkInFrom);
+  }
+
   function setViewAs(role: Role | null) {
     setViewAsState(role);
     setView("dashboard");
   }
+
+  function claimsAllowed(role: Role) {
+    return CLAIM_REVIEWER_ROLES.includes(role) || permissions[role]?.submit_claims === true;
+  }
+  const canUseClaims = claimsAllowed(viewAs ?? currentUser.role);
 
   function can(feature: FeatureKey): boolean {
     const role = viewAs ?? currentUser.role;
@@ -202,7 +265,7 @@ export function AppProvider({
   }
 
   return (
-    <AppContext.Provider value={{ view, setView, navigate: guardedSetView, toast, announce, viewAs, setViewAs, rsvpdEventIds, setRsvpdEventIds, joinedSociety, setJoinedSociety, claimStatuses, setClaimStatuses, localClaims, setLocalClaims, localEvents, setLocalEvents, localForums, setLocalForums, localResources, setLocalResources, threads, setThreads, currentUser, setCurrentUser, currentSocietyId, viewSociety, editSociety, localSocieties, setLocalSocieties, updateSociety, permissions, setPermission, can }}>
+    <AppContext.Provider value={{ demo, setDemoRole, societyAdminTab, openSocietyAdmin, checkInEventId, checkInFrom, openCheckIn, leaveCheckIn, view, setView, navigate: guardedSetView, toast, announce, viewAs, setViewAs, rsvpdEventIds, setRsvpdEventIds, joinedSociety, setJoinedSociety, claimStatuses, setClaimStatuses, localClaims, setLocalClaims, localEvents, setLocalEvents, localForums, setLocalForums, localResources, setLocalResources, threads, setThreads, currentUser, setCurrentUser, currentSocietyId, viewSociety, editSociety, localSocieties, setLocalSocieties, updateSociety, permissions, setPermission, can, canUseClaims }}>
       {children}
     </AppContext.Provider>
   );
