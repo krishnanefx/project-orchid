@@ -33,7 +33,7 @@ export function friendlyAuthError(message: string, fallback: string): string {
   return fallback;
 }
 
-/** The version of the privacy notice people agree to when they join. Change it when the notice changes. */
+/** The version of the privacy notice and terms people agree to when they join. Change it when either changes. */
 export const PRIVACY_VERSION = "2026-12-06";
 
 /** Who can join: university emails (ending .ac.uk) and UKSSC addresses. The database checks too. */
