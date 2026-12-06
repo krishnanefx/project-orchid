@@ -50,3 +50,32 @@ export function isReceiptPathFor(path: string, userId: string, claimId: string):
   const match = PATH.exec(path);
   return !!match && match[1] === userId.toLowerCase() && match[2] === claimId.toLowerCase();
 }
+
+const COMPRESSIBLE = new Set(["jpg", "jpeg", "png", "webp", "heic", "heif"]);
+
+/** True for photos the form can shrink in the browser (lib/compress-image.ts); not PDFs. */
+export function canCompress(file: { name: string }): boolean {
+  const kind = receiptKind(file);
+  return !!kind && COMPRESSIBLE.has(kind.ext);
+}
+
+/** Photos bigger than this get a "Make it smaller" button, even under the 10 MB limit. */
+export const RECEIPT_SUGGEST_COMPRESS_BYTES = 2 * 1024 * 1024;
+
+/** A file size as people say it: "850 KB", "3.4 MB". */
+export function formatSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** The name a compressed copy gets: the same name, ending .jpg. */
+export function compressedName(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return `${dot > 0 ? name.slice(0, dot) : name}.jpg`;
+}
+
+/** iPhone photos (HEIC/HEIF), which Chrome and Edge on Windows can't open. */
+export function isHeic(file: { name: string }): boolean {
+  const ext = receiptKind(file)?.ext;
+  return ext === "heic" || ext === "heif";
+}
